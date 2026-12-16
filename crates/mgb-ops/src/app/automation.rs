@@ -384,7 +384,17 @@ fn automation_root(workspace: &Path) -> PathBuf {
     workspace.join("runs/automation")
 }
 
-fn lease(workspace: &Path) -> Result<File, String> {
+struct AutomationLease(File);
+
+impl Drop for AutomationLease {
+    fn drop(&mut self) {
+        // A concurrent process launch can briefly inherit the open file description.
+        // Release ownership now even if another descriptor still refers to it.
+        let _ = self.0.unlock();
+    }
+}
+
+fn lease(workspace: &Path) -> Result<AutomationLease, String> {
     let lock = OpenOptions::new()
         .read(true)
         .write(true)
@@ -398,7 +408,7 @@ fn lease(workspace: &Path) -> Result<File, String> {
         }
         std::fs::TryLockError::Error(e) => e.to_string(),
     })?;
-    Ok(lock)
+    Ok(AutomationLease(lock))
 }
 
 pub fn automation_status(workspace: &Path) -> Result<Vec<AutomationJobStatus>, String> {
@@ -1061,6 +1071,20 @@ kind = "prepare"
         )
         .unwrap();
         read_automation_config(workspace, Path::new("automation.toml")).unwrap()
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn runner_releases_ownership_while_a_duplicate_descriptor_is_open() {
+        let workspace = tempfile::tempdir().unwrap();
+        let runner = lease(workspace.path()).unwrap();
+        let duplicate = runner.0.try_clone().unwrap();
+        assert!(lease(workspace.path()).is_err());
+        drop(runner);
+        let next = lease(workspace.path()).unwrap();
+        drop(duplicate);
+        assert!(lease(workspace.path()).is_err());
+        drop(next);
     }
 
     #[test]
