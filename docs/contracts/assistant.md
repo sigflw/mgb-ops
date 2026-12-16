@@ -60,8 +60,8 @@ may retain their own session records.
 Start the interactive CLI with an explicit workspace and agent.
 
 ```sh
-mgb-ops assistant --workspace /regional/workspace --agent codex
-mgb-ops assistant --workspace /regional/workspace --agent gemini \
+mgb assistant --workspace /regional/workspace --agent codex
+mgb assistant --workspace /regional/workspace --agent gemini \
   --config config.toml --saved-run saved-run
 ```
 

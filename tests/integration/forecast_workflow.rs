@@ -41,8 +41,8 @@ fn invalid_requests_do_not_create_catalog_or_artifacts() {
 fn library_and_cli_normalize_the_same_canonical_values() {
     use std::process::Command;
     let dir = tempfile::tempdir().unwrap();
-    let fixture =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/forecast/noaa.grib2");
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/forecast/noaa.grib2");
     let request_text = document()
         .replace("provider = \"ecmwf\"", "provider = \"noaa\"")
         .replace("model = \"ifs\"", "model = \"gfs\"")
@@ -64,7 +64,7 @@ fn library_and_cli_normalize_the_same_canonical_values() {
     std::fs::write(dir.path().join("cli/config.toml"),
         "[run]\ntime_zone='America/Sao_Paulo'\n[spatial]\nbounds=[-180.0,-90.0,180.0,90.0]\n[acquisition]\nbuffer_fraction=0.0\n",
     ).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let output = Command::new(env!("CARGO_BIN_EXE_mgb"))
         .current_dir(dir.path())
         .args([
             "forecast",

@@ -7,10 +7,10 @@ The catalogs feed the existing observation and forecast
 selection workflows.
 
 ```sh
-mgb-ops observation acquire --workspace /regional/workspace --json
-mgb-ops observation import-ana-csv --workspace /regional/workspace --input saved/observed.csv --json
-mgb-ops forecast acquire --workspace /regional/workspace --json
-mgb-ops operation run-all --workspace /regional/workspace --json
+mgb observation acquire --workspace /regional/workspace --json
+mgb observation import-ana-csv --workspace /regional/workspace --input saved/observed.csv --json
+mgb forecast acquire --workspace /regional/workspace --json
+mgb ops run --workspace /regional/workspace --json
 ```
 
 In desktop Processing, **Acquire inputs** exposes the first three actions and
@@ -29,7 +29,7 @@ cycles, and a 2.0 buffer fraction. The adapters aggregate rain by sum and level
 and flow by mean.
 
 ```sh
-mgb-ops observation import-inventory --workspace /regional/workspace --input /regional/workspace/source/history_station_inventory.csv
+mgb observation import-inventory --workspace /regional/workspace --input /regional/workspace/source/history_station_inventory.csv
 ```
 
 Import the ANA station inventory before acquisition. Use `observation
@@ -231,10 +231,10 @@ NASA granule. Normal acquisition needs no promotion command.
 These commands acquire, normalize and register directly in the workspace:
 
 ```sh
-mgb-ops acquisition bndmet --workspace /region --product rain --station A801 --start 2026-11-21 --end 2026-11-22
-mgb-ops acquisition bndmet --workspace /region --product wind --station A801 --start 2026-11-21 --end 2026-11-22
-mgb-ops acquisition ons --workspace /region --reservoir GRFURN --start 2026-11-21 --end 2026-11-22
-mgb-ops acquisition imerg --workspace /region --start 2026-11-21T00:00:00Z --end 2026-11-22T00:00:00Z --bbox=-59,-35,-48,-26
+mgb data acquire bndmet --workspace /region --product rain --station A801 --start 2026-11-21 --end 2026-11-22
+mgb data acquire bndmet --workspace /region --product wind --station A801 --start 2026-11-21 --end 2026-11-22
+mgb data acquire ons --workspace /region --reservoir GRFURN --start 2026-11-21 --end 2026-11-22
+mgb data acquire imerg --workspace /region --start 2026-11-21T00:00:00Z --end 2026-11-22T00:00:00Z --bbox=-59,-35,-48,-26
 ```
 
 The Rust API accepts `SourceAcquisitionRequest { workspace, source, time_zone }`.

@@ -1,0 +1,39 @@
+[package]
+name = "mgb-prepro"
+version = "0.1.0"
+edition = "2024"
+description = "MGB tools for hydrography and model inputs"
+license-file = "LICENSE"
+readme = "README.md"
+[lints]
+workspace = true
+
+[dependencies]
+mgb-domain = { path = "../mgb-domain" }
+toml.workspace = true
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+bytemuck = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+csv = "1"
+geo = "0.33.1"
+rstar = "0.14"
+rustc-hash = "2"
+wkt = "0.14"
+terrio = { workspace = true, features = ["flatgeobuf"] }
+terrio-crs = "=0.4.0"
+geographiclib-rs = "0.2.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+sysinfo = "0.38"
+tempfile = "3"
+
+[dev-dependencies]
+flatgeobuf = { version = "6", default-features = false }
+wbvector = { version = "0.1.6", default-features = false }
+tiff = { version = "0.11", default-features = false }
+
+[[example]]
+name = "jacui"
+path = "examples/jacui.rs"

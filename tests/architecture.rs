@@ -159,6 +159,14 @@ impl Gate {
     }
     fn check_use(&mut self, prefix: &[String], glob: bool, public: bool) {
         self.path(prefix, glob);
+        if !glob
+            && ((self.owner == "store" && prefix.first().is_some_and(|p| p == "mgb_domain"))
+                || (self.owner == "analysis"
+                    && prefix.len() == 3
+                    && prefix[..2] == ["mgb_analysis", "analysis"]))
+        {
+            return;
+        }
         if public
             && !(prefix.first().is_some_and(|p| p == "self")
                 && prefix.len() >= 3
@@ -299,10 +307,10 @@ impl<'ast> Visit<'ast> for Gate {
             let asset = syn::parse2::<syn::LitStr>(mac.tokens.clone());
             let approved = match (self.owner.as_str(), self.source.as_deref()) {
                 ("analysis", Some(path)) if path == Path::new("analysis/report_graphics.rs") => {
-                    vec!["../../assets/typography/NotoSans-Regular.ttf".to_owned()]
+                    vec!["../../../../assets/typography/NotoSans-Regular.ttf".to_owned()]
                 }
                 ("interface", Some(path)) if path == Path::new("bin/desktop/theme.rs") => {
-                    vec!["../../../assets/typography/NotoSans-Regular.ttf".to_owned()]
+                    vec!["../../../../assets/typography/NotoSans-Regular.ttf".to_owned()]
                 }
                 ("interface", Some(path)) if path == Path::new("bin/desktop/icons.rs") => {
                     let mut assets: Vec<_> = [
@@ -312,11 +320,11 @@ impl<'ast> Visit<'ast> for Gate {
                         "language", "light", "dark",
                     ]
                     .iter()
-                    .map(|name| format!("../../../assets/icons/{name}.png"))
+                    .map(|name| format!("../../../../assets/icons/{name}.png"))
                     .collect();
                     assets.extend(
                         [32, 48, 64, 128, 256]
-                            .map(|size| format!("../../../assets/branding/hge-{size}.png")),
+                            .map(|size| format!("../../../../assets/branding/hge-{size}.png")),
                     );
                     assets
                 }
@@ -337,10 +345,11 @@ impl<'ast> Visit<'ast> for Gate {
                 && asset.is_ok_and(|literal| {
                     (self.owner == "interface"
                         && self.source.as_deref() == Some(Path::new("bin/desktop/icons.rs"))
-                        && literal.value() == "../../../assets/desktop/br.ufrgs.hge.MgbOps.desktop")
+                        && literal.value()
+                            == "../../../../assets/desktop/br.ufrgs.hge.MgbOps.desktop")
                         || (self.owner == "model"
                             && self.source.as_deref() == Some(Path::new("model/definition.rs"))
-                            && literal.value() == "../../assets/engines/mgb-core-river.toml")
+                            && literal.value() == "../../../../assets/engines/mgb-core-river.toml")
                         || (self.owner == "model"
                             && [
                                 Path::new("model/input.rs"),
@@ -348,7 +357,7 @@ impl<'ast> Visit<'ast> for Gate {
                             ]
                             .into_iter()
                             .any(|path| self.source.as_deref() == Some(path))
-                            && literal.value() == "../../tests/fixtures/river-config.nml")
+                            && literal.value() == "../../../../tests/fixtures/river-config.nml")
                         || (self.owner == "store"
                             && self.source.as_deref()
                                 == Some(Path::new("store/observations/relational.rs"))
@@ -487,6 +496,7 @@ impl<'ast> Visit<'ast> for Gate {
                     let plain_keys = [
                         "deny_unknown_fields",
                         "alias",
+                        "name",
                         "rename",
                         "rename_all",
                         "skip",
@@ -499,6 +509,7 @@ impl<'ast> Visit<'ast> for Gate {
                         "untagged",
                         "long",
                         "global",
+                        "hide",
                         "short",
                         "version",
                         "subcommand",
@@ -509,7 +520,8 @@ impl<'ast> Visit<'ast> for Gate {
                     if !path_keys.contains(&key.as_str()) && !plain_keys.contains(&key.as_str()) {
                         return Err(meta.error("unsupported helper attribute"));
                     }
-                    if meta.input.peek(syn::Token![=]) && key == "global" {
+                    if meta.input.peek(syn::Token![=]) && matches!(key.as_str(), "global" | "hide")
+                    {
                         let _: syn::LitBool = meta.value()?.parse()?;
                     } else if meta.input.peek(syn::Token![=]) {
                         let literal: syn::LitStr = meta.value()?.parse()?;
@@ -617,9 +629,12 @@ fn root(source: &str) -> Vec<String> {
                         _ => false,
                     }
                 }
+                let owner_import = matches!(&u.tree, UseTree::Path(p)
+                    if matches!(p.tree.as_ref(),UseTree::Name(n)
+                        if (p.ident=="mgb_store" && n.ident=="store") || (p.ident=="mgb_model" && n.ident=="model")));
                 if !valid_attrs(&u.attrs)
-                    || !matches!(u.vis, syn::Visibility::Public(_))
-                    || !origin(&u.tree)
+                    || !(owner_import
+                        || matches!(u.vis, syn::Visibility::Public(_)) && origin(&u.tree))
                 {
                     errors.push("invalid root re-export".into());
                 }
@@ -641,43 +656,96 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 #[test]
 fn owned_sources_obey_graph() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut files = Vec::new();
-    sources(&dir, &mut files);
-    assert!(files.contains(&dir.join("lib.rs")) && files.contains(&dir.join("bin/cli/main.rs")));
-    for file in files {
-        let relative = file.strip_prefix(&dir).unwrap();
-        let first = relative
-            .components()
-            .next()
-            .unwrap()
-            .as_os_str()
-            .to_str()
-            .unwrap();
-        let source = fs::read_to_string(&file).unwrap();
-        let errors = if first == "lib.rs" {
-            root(&source)
+    let mut failures = Vec::new();
+    for name in ["cli", "gui", "ops", "store", "model", "analysis"] {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../mgb-{name}/src"));
+        let mut files = Vec::new();
+        sources(&dir, &mut files);
+        assert!(files.contains(&dir.join(if matches!(name, "cli" | "gui") {
+            "main.rs"
         } else {
-            let owner = if first == "main.rs" || first == "bin" {
-                "interface"
-            } else {
-                first.trim_end_matches(".rs")
+            "lib.rs"
+        })));
+        for file in files {
+            let path = file.strip_prefix(&dir).unwrap();
+            let logical = match name {
+                "cli" => Path::new("bin/cli").join(path),
+                "gui" => Path::new("bin").join(path),
+                _ => path.to_owned(),
             };
-            assert!(
-                owner == "interface" || OWNERS.contains(&owner),
-                "unchecked source: {}",
-                file.display()
-            );
-            let depth = if first.ends_with(".rs") {
-                0
+            let relative = logical.as_path();
+            let first = relative
+                .components()
+                .next()
+                .unwrap()
+                .as_os_str()
+                .to_str()
+                .unwrap();
+            let source = fs::read_to_string(&file).unwrap();
+            let errors = if first == "lib.rs" {
+                root(&source)
             } else {
-                relative.components().count()
-                    - 1
-                    - usize::from(relative.file_name().is_some_and(|n| n == "mod.rs"))
+                let owner = if first == "main.rs" || first == "bin" {
+                    "interface"
+                } else {
+                    first.trim_end_matches(".rs")
+                };
+                assert!(
+                    owner == "interface" || OWNERS.contains(&owner),
+                    "unchecked source: {}",
+                    file.display()
+                );
+                let depth = if first.ends_with(".rs") {
+                    0
+                } else {
+                    relative.components().count()
+                        - 1
+                        - usize::from(relative.file_name().is_some_and(|n| n == "mod.rs"))
+                };
+                check_source(owner, &source, depth, Some(relative))
             };
-            check_source(owner, &source, depth, Some(relative))
+            if !errors.is_empty() {
+                failures.push(format!("{}: {errors:?}", file.display()));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+#[test]
+fn workspace_dependencies_follow_owner_graph() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let output = std::process::Command::new(env!("CARGO"))
+        .current_dir(root)
+        .args(["metadata", "--locked", "--no-deps", "--format-version", "1"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let metadata: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let packages = metadata["packages"].as_array().unwrap();
+    assert_eq!(packages.len(), 8);
+    for package in packages {
+        let name = package["name"].as_str().unwrap();
+        let allowed: &[&str] = match name {
+            "mgb-domain" => &[],
+            "mgb-prepro" => &["mgb-domain"],
+            "mgb-store" | "mgb-analysis" => &["mgb-domain"],
+            "mgb-model" => &["mgb-store"],
+            "mgb-ops" => &["mgb-store", "mgb-model", "mgb-analysis"],
+            "mgb-cli" => &["mgb-ops", "mgb-prepro"],
+            "mgb-gui" => &["mgb-ops"],
+            _ => panic!("unclassified crate {name}"),
         };
-        assert!(errors.is_empty(), "{}: {errors:?}", file.display());
+        let manifest: toml::Table = fs::read_to_string(package["manifest_path"].as_str().unwrap())
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(manifest["lints"]["workspace"].as_bool(), Some(true));
+        for dependency in package["dependencies"].as_array().unwrap() {
+            let target = dependency["name"].as_str().unwrap();
+            if target.starts_with("mgb-") {
+                assert!(allowed.contains(&target), "{name} depends on {target}");
+            }
+        }
     }
 }
 #[test]
@@ -851,8 +919,7 @@ fn nested_interfaces_keep_relative_paths_inside_the_interface() {
 #[test]
 fn shared_font_inclusion_is_limited_to_its_static_paths() {
     let source = Path::new("analysis/report_graphics.rs");
-    let accepted =
-        r#"const FONT: &[u8] = include_bytes!("../../assets/typography/NotoSans-Regular.ttf");"#;
+    let accepted = r#"const FONT: &[u8] = include_bytes!("../../../../assets/typography/NotoSans-Regular.ttf");"#;
     assert!(check_source("analysis", accepted, 1, Some(source)).is_empty());
     assert!(!check_source("store", accepted, 1, Some(source)).is_empty());
     assert!(
@@ -866,11 +933,10 @@ fn shared_font_inclusion_is_limited_to_its_static_paths() {
     );
     let escaped = r#"const FONT: &[u8] = include_bytes!("../assets/NotoSans-Regular.ttf");"#;
     assert!(!check_source("analysis", escaped, 1, Some(source)).is_empty());
-    let desktop =
-        r#"const FONT: &[u8] = include_bytes!("../../../assets/typography/NotoSans-Regular.ttf");"#;
+    let desktop = r#"const FONT: &[u8] = include_bytes!("../../../../assets/typography/NotoSans-Regular.ttf");"#;
     let theme = Path::new("bin/desktop/theme.rs");
     assert!(check_source("interface", desktop, 2, Some(theme)).is_empty());
-    assert!(!check_source("interface", accepted, 2, Some(theme)).is_empty());
+    assert!(!check_source("interface", escaped, 2, Some(theme)).is_empty());
     assert!(
         !check_source(
             "interface",
@@ -885,7 +951,7 @@ fn shared_font_inclusion_is_limited_to_its_static_paths() {
 #[test]
 fn desktop_images_are_limited_to_named_assets_in_the_icon_module() {
     let source = Path::new("bin/desktop/icons.rs");
-    let accepted = r#"const ICON: &[u8] = include_bytes!("../../../assets/icons/map.png");"#;
+    let accepted = r#"const ICON: &[u8] = include_bytes!("../../../../assets/icons/map.png");"#;
     assert!(check_source("interface", accepted, 2, Some(source)).is_empty());
     assert!(!check_source("store", accepted, 2, Some(source)).is_empty());
     assert!(
@@ -899,9 +965,9 @@ fn desktop_images_are_limited_to_named_assets_in_the_icon_module() {
     );
     for rejected in [
         r#"const ICON: &[u8] = include_bytes!("../../../src/store.rs");"#,
-        r#"const ICON: &[u8] = include_bytes!("../../../assets/icons/unknown.png");"#,
-        r#"const ICON: &[u8] = include_bytes!(concat!("../../../assets/icons/", "map.png"));"#,
-        r#"const ICON: &[u8] = other::include_bytes!("../../../assets/icons/map.png");"#,
+        r#"const ICON: &[u8] = include_bytes!("../../../../assets/icons/unknown.png");"#,
+        r#"const ICON: &[u8] = include_bytes!(concat!("../../../../assets/icons/", "map.png"));"#,
+        r#"const ICON: &[u8] = other::include_bytes!("../../../../assets/icons/map.png");"#,
     ] {
         assert!(!check_source("interface", rejected, 2, Some(source)).is_empty());
     }
@@ -909,7 +975,7 @@ fn desktop_images_are_limited_to_named_assets_in_the_icon_module() {
 
 #[test]
 fn launcher_template_is_limited_to_the_icon_module() {
-    let template = r#"const ENTRY: &str = include_str!("../../../assets/desktop/br.ufrgs.hge.MgbOps.desktop");"#;
+    let template = r#"const ENTRY: &str = include_str!("../../../../assets/desktop/br.ufrgs.hge.MgbOps.desktop");"#;
     let source = Path::new("bin/desktop/icons.rs");
     assert!(check_source("interface", template, 2, Some(source)).is_empty());
     assert!(!check_source("store", template, 2, Some(source)).is_empty());
@@ -964,7 +1030,7 @@ fn json_literals_check_embedded_rust_paths() {
 #[test]
 fn engine_protocol_static_text_is_limited_to_its_definition_and_test_helpers() {
     let definition =
-        r#"const ENGINE:&str=include_str!("../../assets/engines/mgb-core-river.toml");"#;
+        r#"const ENGINE:&str=include_str!("../../../../assets/engines/mgb-core-river.toml");"#;
     assert!(
         check_source(
             "model",
@@ -984,7 +1050,8 @@ fn engine_protocol_static_text_is_limited_to_its_definition_and_test_helpers() {
         .is_empty()
     );
     assert!(!check_source("model", definition, 2, Some(Path::new("model/input.rs"))).is_empty());
-    let fixture = r#"const CONFIG:&str=include_str!("../../tests/fixtures/river-config.nml");"#;
+    let fixture =
+        r#"const CONFIG:&str=include_str!("../../../../tests/fixtures/river-config.nml");"#;
     for path in ["model/input.rs", "model/test_inputs.rs"] {
         assert!(check_source("model", fixture, 2, Some(Path::new(path))).is_empty());
     }

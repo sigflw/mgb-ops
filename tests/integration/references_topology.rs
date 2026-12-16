@@ -247,7 +247,7 @@ fn duplicate_keys_and_cli_share_the_import() {
     fs::write(&thresholds,"station_code,station_name,level_atention,level_alert,level_flood,level_severe\n1,A,1,,,\n001,A,2,,,\n").unwrap();
     assert!(import_level_references(&db, "ana", &thresholds, &history).is_err());
     fs::write(&thresholds,"station_code,station_name,level_atention,level_alert,level_flood,level_severe\n1,A,1,,,\n001,A,,2,,\n").unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let output = Command::new(env!("CARGO_BIN_EXE_mgb"))
         .args(["references", "import", "--assets"])
         .arg(&db)
         .args(["--provider", "ana", "--thresholds"])
@@ -268,7 +268,7 @@ fn duplicate_keys_and_cli_share_the_import() {
         .read_level_references()
         .unwrap();
     assert!(import_level_references(&db, "anaa", &thresholds, &history).is_err());
-    let failed = Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let failed = Command::new(env!("CARGO_BIN_EXE_mgb"))
         .args(["references", "import", "--assets"])
         .arg(&db)
         .args(["--provider", "anaa", "--thresholds"])
@@ -433,7 +433,7 @@ fn reference_json_cli_reports_success_and_operational_failures() {
     .unwrap();
     fs::write(&h, "station_code,level_registered,date\n").unwrap();
     let run = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+        Command::new(env!("CARGO_BIN_EXE_mgb"))
             .args(args)
             .output()
             .unwrap()

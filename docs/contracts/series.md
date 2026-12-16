@@ -70,8 +70,8 @@ inputs. They do not rewrite caches or register a run.
 ## CLI and CSV
 
 ```sh
-mgb-ops series query --request series.json --json
-mgb-ops series export --request series.json --output selected.csv --json
+mgb analysis query --request series.json --json
+mgb analysis export --request series.json --output selected.csv --json
 ```
 
 A model rainfall request has this shape:

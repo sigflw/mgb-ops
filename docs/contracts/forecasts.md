@@ -4,7 +4,7 @@ Normalize a saved GRIB2 payload using the workspace time zone, spatial bounds
 and acquisition buffer.
 
 ```sh
-mgb-ops forecast normalize --workspace /region --source /region/downloads/ifs.grib2 \
+mgb forecast normalize --workspace /region --source /region/downloads/ifs.grib2 \
   --provider ecmwf --model ifs --product fc --cycle 2026-07-20T00:00:00Z
 ```
 

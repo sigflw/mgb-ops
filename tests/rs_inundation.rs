@@ -261,7 +261,7 @@ fn compare_mask(path: &Path, expected: &Expected, scenario: &Scenario) {
 #[test]
 #[ignore = "requires explicitly selected frozen RS streams and regional GeoTIFFs; reads every pixel at all 362 times"]
 fn saved_rs_inundation_masks() {
-    let repository = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let expected: Expected = serde_json::from_slice(
         &fs::read(repository.join("references/regression/rs-hourly/inundation-expected.json"))
             .unwrap(),
