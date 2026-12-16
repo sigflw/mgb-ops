@@ -186,3 +186,39 @@ captured ROI products. To check candidate ROI integration, invoke
 `mgb prepro aggregate` directly with candidate ROI paths and compare the
 result using `--stage aggregate`. Keep the stage output directories separate
 so the comparator can verify each exact product set.
+
+## Official Terrio qualification
+
+On 2026-12-16 the Linux release CLI using Terrio 0.14.2 passed all five
+stages on each network. The runner verified 53 manifest files. The comparator
+from commit `1226510` checked all 15 products per network against the frozen
+capture. Repeated outputs matched those products byte-for-byte. The rebuilt
+comparator also passed the three networks, using standalone reference TIFFs
+without later desktop GIS sidecars. The comparisons retain the original
+tolerances. With the [five-class map](../../../examples/jacui-classes.toml),
+the separate BHAE sampling check reproduced the 527-row CSV byte-for-byte.
+
+These are medians of three full runs per build per network on the same host,
+with four workers, two I/O slots and a 4096 MiB budget. The baseline is the
+release CLI at `1226510`. The same baseline runner invoked both CLIs with
+`--stage all` in fresh directories. Wall time and peak RSS come from GNU time
+around the run, excluding comparison. The timed runs used the original
+unmapped inputs. A 32.10 s TDXHydro run during unrelated compilation remains
+in the measurements. The host was shared and these are local measurements.
+
+| Network | Baseline s | Upstream s | Change | Baseline MiB | Upstream MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BHAE | 22.32 | 24.46 | +9.6% | 1973 | 1748 |
+| TDXHydro | 24.60 | 25.67 | +4.3% | 2073 | 1751 |
+| HydroSHEDS | 24.21 | 24.78 | +2.4% | 2073 | 1919 |
+
+Each pipeline was within the 10% elapsed-time allowance. Individual stages
+can exceed it. The table below compares the medians of stage totals from
+the same runs' manifests. The earlier migration's separate per-stage
+qualification is historical and does not transfer to this release.
+
+| Network | Define ROI | Aggregate | Prepare | Terrain | Sample |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BHAE | +28.8% | -4.1% | +19.2% | +10.3% | -10.7% |
+| TDXHydro | -6.7% | -3.2% | +18.9% | +8.1% | -9.0% |
+| HydroSHEDS | -19.2% | -8.1% | +15.6% | +8.8% | -10.6% |

@@ -50,7 +50,8 @@ the prepared five-class raster, not raw MapBiomas codes.
 In the desktop soil editor, open **Raster class map** to load a TOML file
 or start from soil labels. Enter comma-separated codes, move rows into BLC
 order and save to a new path. Creating soil parameters from the table uses
-the selected geometry. Review the parameter values before simulation.
+the selected geometry. New soil parameters start at zero. Supply calibrated
+values before simulation, even if the structural checks pass.
 
 ```sh
 mgb model soil --geometry mini.gtp --classes classes.toml --output new.par
