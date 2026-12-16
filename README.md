@@ -12,6 +12,40 @@ inputs; the earlier regional executable and input layout are unsupported. See
 the [workspace setup](docs/contracts/workspace.md) and
 [engine contract](docs/contracts/operations.md#engine-and-canonical-results).
 
+## Commands
+
+Build from the workspace root. The `mgb-cli` package installs `mgb`. The
+`mgb-gui` package supplies the desktop application with the `desktop` feature.
+Place this build first on PATH if a standalone Vechy executable is installed.
+
+```sh
+cargo build --locked --release --features desktop --bins
+export PATH="$PWD/target/release:$PATH"
+command -v mgb
+mgb --help
+mgb prepro --help
+mgb-gui /selected/workspace
+```
+
+Existing scripts should replace the executable name with `mgb`. The former
+subcommand paths remain accepted, including all flags and JSON output options.
+
+| Task | Current path | Earlier path after the executable |
+| --- | --- | --- |
+| [Preprocessing](crates/mgb-prepro/README.md) | `mgb prepro` | Standalone Vechy `prepro` |
+| Geometry and soil editing | `mgb model` | `calibration` |
+| Provider intake | `mgb data acquire` | `acquisition` |
+| Observations, forecasts and forcing | `mgb data observation`, `mgb data forecast`, `mgb data forcing` | Same names without `data` |
+| Prepare or execute a simulation | `mgb run prepare`, `mgb run execute` | `operation prepare`, `operation execute` |
+| Replay a bundle | `mgb run replay` | `run regenerate` |
+| Series review and analysis | `mgb analysis`, `mgb analysis hydrograph` | `series`, `series analyze` |
+| Operational cycle and scheduling | `mgb ops run`, `mgb ops serve`, `mgb ops status` | `operation run-all`, `automation serve`, `automation status` |
+| Bulletin | `mgb report bulletin` | `report generate` |
+
+Other paths remain available under `mgb`, including `workspace`, `config`,
+`inputs`, `edits`, `references`, `inundation`, `assistant`, run retention and export,
+and `report return-period`. Use `--help` at each level for arguments.
+
 ## Development
 
 Install Rust with rustup; `rust-toolchain.toml` selects Rust 1.99.1 with rustfmt
@@ -25,7 +59,7 @@ Pixi environment supplies the Linux build tools used here; the
 define their permitted scope.
 
 ```sh
-cargo fmt --check
+cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
@@ -51,7 +85,7 @@ Use focused checks while editing:
 cargo test --locked --lib analysis::
 cargo test --locked --test integration operation::
 cargo test --locked --test architecture
-cargo test --locked --features desktop --bin mgb-ops-desktop
+cargo test --locked --features desktop --bin mgb-gui
 ```
 
 Ordinary integration suites are modules in `tests/integration/`, linked into one
@@ -88,15 +122,15 @@ the root directory, and generate example TOML. Set the regional
 ```sh
 workspace=/regional/workspace
 mkdir -p "$workspace"
-cargo run -- config example > "$workspace/config.toml"
+cargo run --locked --bin mgb -- config example > "$workspace/config.toml"
 ```
 
 ```sh
-cargo run -- workspace inspect --workspace "$workspace"
-cargo run -- workspace inspect --workspace "$workspace" --json
+cargo run --locked --bin mgb -- workspace inspect --workspace "$workspace"
+cargo run --locked --bin mgb -- workspace inspect --workspace "$workspace" --json
 ```
 
-The built `target/debug/mgb-ops` can run from other directories. See the
+The built `target/debug/mgb` can run from other directories. See the
 [workspace contract](docs/contracts/workspace.md) for configuration, overrides,
 path rules, findings, and inspection limits. Library callers use the same
 [inspection API](docs/contracts/workspace.md#library-api).
@@ -116,7 +150,7 @@ contract](docs/contracts/acquisition.md). Run All acquires configured inputs,
 registers the selected data and settings, executes MGB and publishes the results.
 
 ```sh
-cargo run -- operation run-all --workspace "$workspace"
+cargo run --locked --bin mgb -- ops run --workspace "$workspace"
 ```
 
 Each attempt has one run record. Before replacing active results, explicitly
@@ -136,7 +170,7 @@ operator-hardware evidence.
 
 ```sh
 workspace=/regional/workspace
-cargo run --locked --features desktop --bin mgb-ops-desktop -- "$workspace"
+cargo run --locked --features desktop --bin mgb-gui -- "$workspace"
 ```
 
 Use **Open workspace** to open another project. The desktop keeps the map visible
@@ -156,7 +190,7 @@ For a fixed installation path, build the release desktop and install the binary,
 HGE icons, and application entry:
 
 ```sh
-install -Dm755 target/release/mgb-ops-desktop "$HOME/.local/bin/mgb-ops-desktop"
+install -Dm755 target/release/mgb-gui "$HOME/.local/bin/mgb-gui"
 install -Dm644 assets/desktop/br.ufrgs.hge.MgbOps.desktop \
   "$HOME/.local/share/applications/br.ufrgs.hge.MgbOps.desktop"
 for size in 32 48 64 128 256; do

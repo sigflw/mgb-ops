@@ -215,7 +215,7 @@ fn cli_paths_output_and_preservation() {
     let mut before = Vec::new();
     inventory(w, w, &mut before);
     let run = |args: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+        Command::new(env!("CARGO_BIN_EXE_mgb"))
             .current_dir(other.path())
             .args(args)
             .output()
@@ -403,7 +403,7 @@ fn native_paths_and_output_errors() {
         .write(true)
         .open("/dev/full")
         .unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let output = Command::new(env!("CARGO_BIN_EXE_mgb"))
         .args(["config", "example"])
         .stdout(Stdio::from(full))
         .output()

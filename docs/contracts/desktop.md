@@ -3,7 +3,7 @@
 Build/run the optional native interface:
 
 ```sh
-cargo run --locked --features desktop --bin mgb-ops-desktop -- /region
+cargo run --locked --features desktop --bin mgb-gui -- /region
 ```
 
 With no argument, reopen the most recent project or use **Open workspace** to
@@ -46,6 +46,22 @@ current workspace.
 
 See [saved-data workflows](saved-data.md) for request formats and outputs and
 [controlled jobs](#controlled-jobs) for execution and cancellation.
+
+## Calibration
+
+Under **Processing → Calibration**, open the selected geometry or soil file.
+The soil editor defaults to the river engine's soil file when the draft has no
+override. Existing files supply ordered class names. Select HRC to check those
+names and display descriptions, or to create a new file. Clear HRC to return
+to embedded names.
+
+Undo and redo cover the last eight successful edits per open file, including
+a width/depth table applied as one edit. Opening another file resets that history.
+Save to a new path, then choose **Use in Draft**. Editing a saved version
+requires another save before selection. Undoing to a saved version restores
+that selection option. Check the pair from the terminal with
+`mgb model validate --input /region/model/input --geometry /path/mini.gtp --soil /path/soil.par`.
+This checks calibration compatibility. It does not run the engine.
 
 ## Data and selection
 

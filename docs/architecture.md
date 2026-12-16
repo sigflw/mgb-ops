@@ -1,10 +1,25 @@
 # Architecture
 
-Use one Rust Cargo package with a shared library, thin CLI and optional native
-desktop interface. Desktop dependencies are enabled only by the `desktop` feature.
-The external MGB Core executable remains the numerical engine. Add owners only when
-behavior exists; app, store, adapters, analysis and model own the implemented
-inspection, saved-forcing and execution capabilities.
+The Cargo workspace has eight crates. The external MGB Core executable remains the
+numerical engine. The desktop binary requires the `desktop` feature.
+
+| Package | Owns | Direct workspace dependencies |
+| --- | --- | --- |
+| `mgb-domain` | Validated shared scientific values, axes, topology and observations | None |
+| `mgb-analysis` | QC, interpolation, forcing, summaries and return-period calculations | `mgb-domain` |
+| `mgb-store` | Canonical ingestion, validation, registration, queries and durable publication | `mgb-domain` |
+| `mgb-model` | Engine files, calibration parsing, process execution and decoding | `mgb-store` |
+| `mgb-prepro` | Hydrography, raster preparation, terrain and mini sampling | None |
+| `mgb-ops` | Application workflows, Chua adapters, reporting and compatibility exports | `mgb-model`, `mgb-store`, `mgb-analysis` |
+| `mgb-cli` | The `mgb` parser and terminal presentation | `mgb-ops`, `mgb-prepro` |
+| `mgb-gui` | The `mgb-gui` application and desktop platform integration | `mgb-ops` |
+
+Acquisition spans two owners. Ops chooses requests, retries and fallback and
+translates provider output. Store commits canonical objects and provenance.
+The model still consumes store records through the store API. Move the remaining
+shared records to domain before removing that dependency. The preprocessing
+library produces spatial artifacts. Turning them into a reviewed engine input
+set remains a separate scientific step.
 
 ## Product direction
 
@@ -26,13 +41,13 @@ product commitments; the [workspace](contracts/workspace.md),
 [observation](contracts/observations.md), [forecast](contracts/forecasts.md) and
 [operation](contracts/operations.md) contracts describe implemented behavior.
 
-## Ownership
+## Operational module ownership
 
 | Owner | Responsibility | Allowed internal dependencies |
 | --- | --- | --- |
 | `store` | Canonical data, schemas, metadata, persistence, queries, provenance, file lifecycle | None |
 | `adapters` | Chua acquisition integration and native-to-canonical mapping; return data without deciding persistence | `store` |
-| `analysis` | QC, corrections, transformations, forcing, diagnostics, metrics, report content/rendering | `store` |
+| `analysis` | Scientific calculations in `mgb-analysis`, report content and rendering in Ops | `mgb-domain` for calculations |
 | `model` | Engine prerequisites, input serialization, execution, state mechanics, staged decoding, fixed station-reference conversion | `store` |
 | `app` | Workflows, private configuration/path resolution, selection, preparation/scenario coordination, failures, run outcomes | All four core owners |
 | CLI and desktop | Arguments/project selection, invocation-directory capture, presentation and interactive state | Intended public library APIs |
@@ -40,7 +55,7 @@ product commitments; the [workspace](contracts/workspace.md),
 ```mermaid
 flowchart TD
     accTitle: Module dependencies and the external engine
-    accDescr: CLI and desktop enter through public library APIs. App calls adapters, analysis, model and store. Adapters, analysis and model depend on store. Model invokes the external MGB executable.
+    accDescr: CLI and desktop enter through public library APIs. App calls adapters, analysis, model and store. Adapters and model depend on store. Store and analysis depend on domain. Model invokes the external MGB executable.
     interfaces["CLI and desktop"] --> facade["Public library APIs"]
     facade --> app["app"]
     app --> adapters["adapters"]
@@ -50,7 +65,8 @@ flowchart TD
     adapters --> store
     adapters -. uses .-> chua["Chua library: provider acquisition and native data"]
     app -. controls .-> chua
-    analysis --> store
+    analysis --> domain["domain"]
+    store --> domain
     model --> store
     model -. invokes .-> engine["External MGB executable"]
 ```
@@ -72,7 +88,7 @@ provider implementation in Ops. App owns the lifetime of transient source
 artifacts through canonical publication or abort. Store retains typed source
 facts, without Chua handles or temporary paths.
 
-Keep storage implementations private in store, rendering private in analysis,
+Keep storage implementations private in store, rendering in the Ops reporting modules,
 and interactive state in interfaces. Configuration/path helpers stay private in
 app; core modules receive explicit resolved inputs. Model never imports app's
 configuration/report types. App assembles inspection findings from model's explicit
@@ -221,16 +237,18 @@ enforces the owned-code restriction in the repository rules. Dependency complian
 requires the source and feature review described in the repository rules.
 The [architecture test](../tests/architecture.rs) enforces these source boundaries:
 
-- Every Rust source under `src/` belongs to a declared owner, the root facade, or
-  an interface (`main.rs` or `bin/`). Conditional code is checked too.
+- Cargo metadata checks internal dependencies for all eight crates. The syntax
+  gate checks the operational modules, scientific analysis, model, store and
+  both interfaces, including conditional code. Domain and preprocessing are
+  independent leaf crates checked at the package boundary.
 - Cross-owner references use explicit `crate::<owner>` paths and obey the table
   above. Relative paths stay within their owner; cross-owner glob imports are
   forbidden. Interfaces use intended public `mgb_ops` APIs.
-- The root facade contains only owner module declarations and explicit public
+- The root facade contains owner declarations, explicit owner imports and public
   re-exports. It contains no workflow code or wildcard re-exports.
 - Inside an owner, public re-exports expose items from its own private submodules
-  through `self::<private_module>::<item>`. Imported foreign items cannot be
-  republished to disguise a forbidden dependency.
+  through `self::<private_module>::<item>`. The store forwards shared domain values and the Ops analysis module forwards
+  scientific analysis for existing callers.
 - Paths in supported macros and attributes are checked. Unsupported constructs
   and generated source are rejected rather than silently left unchecked.
 

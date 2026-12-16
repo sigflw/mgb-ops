@@ -83,12 +83,12 @@ cargo build --locked --release --features desktop --bins
 Verify the release CLI and report the result of desktop startup validation.
 Keep platform and graphics limitations explicit. Give the operator the terminal
 commands from the repository root; adding the release directory to PATH makes
-`mgb-ops` and `mgb-ops-desktop` resolve to these builds:
+`mgb` and `mgb-gui` resolve to these builds:
 
 ```sh
 export PATH="$PWD/target/release:$PATH"
-mgb-ops --help
-mgb-ops-desktop /selected/workspace
+mgb --help
+mgb-gui /selected/workspace
 ```
 
 Preserve external data under `target/`, and leave disposable validation outputs

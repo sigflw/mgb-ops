@@ -9,7 +9,8 @@ fn install_engine(root: &Path) {
     let (bytes, permissions) = ENGINE.get_or_init(|| {
         fs::create_dir_all("runs").unwrap();
         let dir = tempfile::tempdir_in("runs").unwrap();
-        let helper = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/engine_helper.rs");
+        let helper =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/support/engine_helper.rs");
         assert!(
             Command::new("rustc")
                 .args(["--edition=2024"])
@@ -36,7 +37,7 @@ fn time(value: &str) -> NaiveDateTime {
     NaiveDateTime::parse_from_str(value, "%Y-%m-%dT%H:%M:%S").unwrap()
 }
 fn fixture(root: &Path) -> ObservationBatch {
-    #[path = "../../src/model/test_inputs.rs"]
+    #[path = "../../crates/mgb-model/src/model/test_inputs.rs"]
     mod river_inputs;
     river_inputs::install(&root.join("Input"));
     install_engine(root);
@@ -253,7 +254,7 @@ fn cli_streams_live_engine_output_without_holding_up_publication() {
     .unwrap();
 
     let prepare = |destination: &Path| {
-        Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+        Command::new(env!("CARGO_BIN_EXE_mgb"))
             .args(["operation", "prepare", "--workspace"])
             .arg(&root)
             .arg("--output")
@@ -274,7 +275,7 @@ fn cli_streams_live_engine_output_without_holding_up_publication() {
     assert!(progress.contains("Prepared: "));
 
     let execute = |path: &Path| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_mgb-ops"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mgb"));
         command
             .args(["operation", "execute", "--workspace"])
             .arg(&root)
@@ -622,7 +623,7 @@ fn run_bundle_round_trips_and_regenerates_without_original_sources() {
         )
         .is_err()
     );
-    let repeated = Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let repeated = Command::new(env!("CARGO_BIN_EXE_mgb"))
         .args(["run", "regenerate", "--workspace"])
         .arg(&target)
         .arg("--bundle")
@@ -690,7 +691,7 @@ fn failed_scenario_archives_sibling_outcome_and_cli_reports_failure() {
     let Err(mgb_ops::OperationError::BatchFailed { report }) = run() else {
         panic!("expected failure")
     };
-    let cli_run = Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let cli_run = Command::new(env!("CARGO_BIN_EXE_mgb"))
         .current_dir("/")
         .args(["operation", "execute", "--workspace"])
         .arg(&path)
@@ -706,7 +707,7 @@ fn failed_scenario_archives_sibling_outcome_and_cli_reports_failure() {
     assert!(progress.contains("[MGB scenario other stdout] output for other"));
     assert!(progress.contains("Scenario other: failed"));
     assert!(progress.contains(cli_result["report"]["run_artifact"].as_str().unwrap()));
-    let missing = Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let missing = Command::new(env!("CARGO_BIN_EXE_mgb"))
         .current_dir("/")
         .args(["operation", "execute", "--workspace"])
         .arg(&path)
@@ -718,7 +719,7 @@ fn failed_scenario_archives_sibling_outcome_and_cli_reports_failure() {
     assert_eq!(missing.status.code(), Some(1));
     let failure: serde_json::Value = serde_json::from_slice(&missing.stdout).unwrap();
     assert_eq!(failure["kind"], "invalid_prepared");
-    let usage = Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let usage = Command::new(env!("CARGO_BIN_EXE_mgb"))
         .args(["operation", "execute", "--unknown"])
         .output()
         .unwrap();
@@ -1297,7 +1298,7 @@ fn cli_sigint_cancels_history_and_reaps_child() {
         output: "prepared".into(),
     })
     .unwrap();
-    let mut cli = Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let mut cli = Command::new(env!("CARGO_BIN_EXE_mgb"))
         .args(["operation", "execute", "--workspace"])
         .arg(&root)
         .arg("--prepared")
@@ -1527,7 +1528,7 @@ fn workspace_parameters_resolve_cycles_and_freeze_forecast_corrections_once() {
     let preview = operation.preview_forecast(&scenario).unwrap();
     assert_eq!(preview.raw[0].values[0], 2.0);
     assert_eq!(preview.corrected[0].values[0], 12.0);
-    let cli = Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let cli = Command::new(env!("CARGO_BIN_EXE_mgb"))
         .current_dir(&root)
         .args([
             "operation",

@@ -176,7 +176,7 @@ validity remain unverified.
 Import station reference levels into an initialized observation registry database.
 
 ```sh
-mgb-ops references import --assets /regional/workspace/assets/registry.sqlite --provider ana --thresholds station_level_reference.csv --history registered_floods.csv --json
+mgb references import --assets /regional/workspace/assets/registry.sqlite --provider ana --thresholds station_level_reference.csv --history registered_floods.csv --json
 ```
 
 The shared action is `import_level_references(assets, provider, thresholds, history)`. Paths resolve

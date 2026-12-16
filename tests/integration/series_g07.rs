@@ -448,7 +448,7 @@ fn observed_endpoints_and_supplied_rain_edits() {
     );
     let request_path = dir.path().join("request.json");
     std::fs::write(&request_path, serde_json::to_vec(&request).unwrap()).unwrap();
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_mgb"))
         .args(["series", "query", "--request"])
         .arg(&request_path)
         .arg("--json")
@@ -460,7 +460,7 @@ fn observed_endpoints_and_supplied_rain_edits() {
     let api_path = dir.path().join("api.csv");
     let cli_path = dir.path().join("cli.csv");
     mgb_ops::export_series_csv(&request, &api_path).unwrap();
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_mgb"))
         .args(["series", "export", "--request"])
         .arg(&request_path)
         .arg("--output")
@@ -526,7 +526,7 @@ fn observed_endpoints_and_supplied_rain_edits() {
         replacements: None,
     });
     std::fs::write(&request_path, serde_json::to_vec(&bad_request).unwrap()).unwrap();
-    let failed = std::process::Command::new(env!("CARGO_BIN_EXE_mgb-ops"))
+    let failed = std::process::Command::new(env!("CARGO_BIN_EXE_mgb"))
         .args(["series", "export", "--request"])
         .arg(&request_path)
         .arg("--output")

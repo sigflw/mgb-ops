@@ -83,19 +83,18 @@ preserved incremental cache.
 
 ## Review acceptance gaps
 
-One correctness gap remains from the workspace foundation review:
-
-- Initial run-ID reservation creates `runs/<id>.toml` before writing and
-  syncing its contents. Interruption or a write failure can leave an incomplete
-  record which subsequent cache recovery cannot parse, blocking execution and
-  pruning. Publish the initial record atomically and qualify interruption before
-  its contents become durable. The existing reservation test covers only a
-  fully written record. A disposable empty-record probe reproduced pruning's
-  parse failure.
+Run-ID reservation now serializes the attempt before creating a temporary
+file, syncs it and publishes a hard link without replacing any existing record.
+The store process-interruption test exits before writing, immediately before
+linking and immediately after linking. Recovery sees either no reservation or a
+complete interrupted attempt. A new reservation succeeds at the same hour and
+preserves a published predecessor. A crash may leave a hidden temporary file.
+Recovery ignores those files. Existing damaged records still require separate
+review. The test covers process interruption on Linux. Power loss and the full
+post-interruption execution and pruning sequence remain to be qualified.
 
 The revised-rainfall automatic-QC finding is resolved by the
-[Chua integration](chua-and-river-engine-integration.md). Its acceptance evidence
-is recorded there; the run-ID reservation finding remains open.
+[Chua integration](chua-and-river-engine-integration.md).
 
 ## Canonical intake and publication
 

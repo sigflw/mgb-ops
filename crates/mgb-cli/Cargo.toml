@@ -1,0 +1,92 @@
+[package]
+name = "mgb-cli"
+version = "0.1.0"
+edition = "2024"
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+chrono-tz.workspace = true
+clap.workspace = true
+ctrlc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+mgb-ops = { path = "../mgb-ops" }
+mgb-prepro = { path = "../mgb-prepro" }
+
+[[bin]]
+name = "mgb"
+path = "src/main.rs"
+
+[features]
+sqlite-qualification = []
+
+[dev-dependencies]
+syn = { version = "2", features = ["full", "visit"] }
+proc-macro2 = "1"
+rust-hdf5.workspace = true
+toml.workspace = true
+turso.workspace = true
+pollster.workspace = true
+anyhow = "1"
+bytemuck = "1"
+csv = "1"
+geo = "0.33.1"
+rstar = "0.14"
+rustc-hash = "2"
+wbvector = { version = "0.1.6", default-features = false }
+wkt = "0.14"
+terrio = { path = "../../vendor/terrio", default-features = false, features = ["geotiff", "sqlite"] }
+terrio-crs = "0.3"
+flatgeobuf = { path = "../../vendor/flatgeobuf", default-features = false }
+flatbuffers = "=24.12.23"
+geozero = { version = "0.15", default-features = false, features = ["with-wkb"] }
+sha2 = "0.10"
+tempfile = "3"
+tiff = { version = "0.11", default-features = false }
+
+[[test]]
+name = "prepro_prepare"
+path = "../mgb-prepro/tests/support/prepare.rs"
+
+[[test]]
+name = "prepro_sampling"
+path = "../mgb-prepro/tests/support/sampling.rs"
+
+[[test]]
+name = "prepro_cli"
+path = "../mgb-prepro/tests/support/cli.rs"
+
+[[test]]
+name = "rs_inundation"
+path = "../../tests/rs_inundation.rs"
+
+[[test]]
+name = "rs_saved"
+path = "../../tests/rs_saved.rs"
+
+[[test]]
+name = "architecture"
+path = "../../tests/architecture.rs"
+
+[[test]]
+name = "engine_contract"
+path = "../../tests/engine_contract.rs"
+
+[[test]]
+name = "river_engine"
+path = "../../tests/river_engine.rs"
+
+[[test]]
+name = "sqlite_qualification"
+path = "../../tests/sqlite_qualification.rs"
+required-features = ["sqlite-qualification"]
+
+[[test]]
+name = "integration"
+path = "../../tests/integration/main.rs"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+nix = { version = "0.32", default-features = false, features = ["term", "fs"] }

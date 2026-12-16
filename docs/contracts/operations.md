@@ -10,9 +10,9 @@ prepare` also materializes forcing. Relative command paths resolve from the
 invocation directory; configured resource paths resolve from the workspace.
 
 ```sh
-mgb-ops operation run-all --workspace /region --json
-mgb-ops operation prepare --workspace /region --output /prepared --json
-mgb-ops operation execute --workspace /region --prepared /prepared --json
+mgb ops run --workspace /region --json
+mgb run prepare --workspace /region --output /prepared --json
+mgb run execute --workspace /region --prepared /prepared --json
 ```
 
 For replacement, include the reviewed active ID with `--retain-active RUN_ID`

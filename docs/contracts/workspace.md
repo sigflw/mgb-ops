@@ -7,9 +7,9 @@ This is a local workspace selection contract, not a path sandbox.
 ## Commands
 
 ```sh
-mgb-ops config example
-mgb-ops workspace inspect --workspace /regional/workspace
-mgb-ops workspace inspect --workspace /regional/workspace --json
+mgb config example
+mgb workspace inspect --workspace /regional/workspace
+mgb workspace inspect --workspace /regional/workspace --json
 ```
 
 Inspection accepts `--config`, `--gpkg-path`, `--engine-executable`, and
@@ -47,7 +47,7 @@ to the workspace, just like CLI overrides.
 Rust reads TOML, never Python's `config/custom.yaml`. Generate an editable example:
 
 ```sh
-mgb-ops config example > /selected/workspace/config.toml
+mgb config example > /selected/workspace/config.toml
 ```
 
 The command prints commented TOML to stdout; shell redirection owns file creation.
@@ -115,7 +115,7 @@ separate permanent copy for each attempt. Failed runs retain diagnostics and
 leave active cache unchanged. Use [experiment retention](operations.md#active-run-and-rainfall-cache)
 and [portable input exports](inputs.md#capture-export-and-replay) when needed.
 
-Initialize a new workspace with `mgb-ops workspace init --workspace /region`.
+Initialize a new workspace with `mgb workspace init --workspace /region`.
 Configuration and reviewed model sources must already be present. The registry
 starts empty; import the station inventory and acquire fresh inputs. Existing
 incompatible application stores are rejected without modification or migration.

@@ -32,7 +32,7 @@ fn saved_simple_and_ccsds_grib_normalize_two_native_intervals() {
         ("noaa", ForecastProvider::Noaa, 1.0, 2_f64.powi(-16)),
         ("ecmwf", ForecastProvider::Ecmwf, 1000.0, 1e-6),
     ] {
-        let file = format!("tests/fixtures/forecast/{name}.grib2");
+        let file = format!("../../tests/fixtures/forecast/{name}.grib2");
         let result = normalize_saved_forecast(Path::new(&file), &request(provider)).unwrap();
         assert_eq!(result.native.grid.latitudes, [0., 0.25]);
         assert_eq!(result.native.grid.longitudes, [0., 0.25]);
@@ -73,7 +73,11 @@ fn saved_half_degree_single_cell_publishes_receipts_and_replays_after_raw_deleti
     std::fs::create_dir_all("runs").unwrap();
     let directory = tempfile::tempdir_in("runs").unwrap();
     let original = directory.path().join("half-degree.grib2");
-    std::fs::copy("tests/fixtures/forecast/noaa-half-degree.grib2", &original).unwrap();
+    std::fs::copy(
+        "../../tests/fixtures/forecast/noaa-half-degree.grib2",
+        &original,
+    )
+    .unwrap();
     let scratch = directory.path().join("scratch");
     let mut req = request(ForecastProvider::Noaa);
     req.crop_bbox = [0.3, 0.3, 0.4, 0.4];
@@ -110,7 +114,11 @@ fn saved_half_degree_single_cell_publishes_receipts_and_replays_after_raw_deleti
     let (_, replay) = catalog.load_native(&first.asset_id).unwrap();
     assert_eq!(replay.grid.resolution_degrees, 0.5);
     assert_eq!(replay.grid.effective_bbox, [0.25, 0.25, 0.75, 0.75]);
-    std::fs::copy("tests/fixtures/forecast/noaa-half-degree.grib2", &original).unwrap();
+    std::fs::copy(
+        "../../tests/fixtures/forecast/noaa-half-degree.grib2",
+        &original,
+    )
+    .unwrap();
     let retry = normalize_source_forecast(&original, &req, &scratch).unwrap();
     assert_eq!(
         catalog
@@ -124,16 +132,17 @@ fn saved_half_degree_single_cell_publishes_receipts_and_replays_after_raw_deleti
 fn duplicates_rolling_fields_and_changed_grids_are_handled_explicitly() {
     let req = request(ForecastProvider::Noaa);
     let original =
-        normalize_saved_forecast(Path::new("tests/fixtures/forecast/noaa.grib2"), &req).unwrap();
+        normalize_saved_forecast(Path::new("../../tests/fixtures/forecast/noaa.grib2"), &req)
+            .unwrap();
     let extra = normalize_saved_forecast(
-        Path::new("tests/fixtures/forecast/noaa-duplicate-rolling.grib2"),
+        Path::new("../../tests/fixtures/forecast/noaa-duplicate-rolling.grib2"),
         &req,
     )
     .unwrap();
     assert_eq!(original.native.values, extra.native.values);
     assert_eq!(extra.messages.iter().filter(|m| !m.selected).count(), 1);
     let conflict = normalize_saved_forecast(
-        Path::new("tests/fixtures/forecast/noaa-conflicting.grib2"),
+        Path::new("../../tests/fixtures/forecast/noaa-conflicting.grib2"),
         &req,
     );
     let duplicate = matches!(
@@ -144,7 +153,7 @@ fn duplicates_rolling_fields_and_changed_grids_are_handled_explicitly() {
     );
     assert!(duplicate);
     let changed = normalize_saved_forecast(
-        Path::new("tests/fixtures/forecast/noaa-changed-grid.grib2"),
+        Path::new("../../tests/fixtures/forecast/noaa-changed-grid.grib2"),
         &req,
     );
     let mismatch = matches!(
@@ -180,8 +189,8 @@ fn rejects_unqualified_discipline_pdt_surface_local_table_and_cycle() {
         bytes
     }
     let dir = tempfile::tempdir().unwrap();
-    let noaa = std::fs::read("tests/fixtures/forecast/noaa.grib2").unwrap();
-    let ecmwf = std::fs::read("tests/fixtures/forecast/ecmwf.grib2").unwrap();
+    let noaa = std::fs::read("../../tests/fixtures/forecast/noaa.grib2").unwrap();
+    let ecmwf = std::fs::read("../../tests/fixtures/forecast/ecmwf.grib2").unwrap();
     for (index, bytes, provider) in [
         (0, mutate(0, 6, 10, &noaa), ForecastProvider::Noaa),
         (1, mutate(4, 41, 2, &noaa), ForecastProvider::Noaa),
@@ -199,13 +208,17 @@ fn rejects_unqualified_discipline_pdt_surface_local_table_and_cycle() {
     let mut wrong = request(ForecastProvider::Noaa);
     wrong.cycle_utc += chrono::Duration::hours(1);
     assert!(
-        normalize_saved_forecast(Path::new("tests/fixtures/forecast/noaa.grib2"), &wrong).is_err()
+        normalize_saved_forecast(
+            Path::new("../../tests/fixtures/forecast/noaa.grib2"),
+            &wrong
+        )
+        .is_err()
     );
 }
 #[test]
 fn lead_zero_missing_cells_and_negative_increments_remain_explicit() {
     let result = normalize_saved_forecast(
-        Path::new("tests/fixtures/forecast/noaa-missing-clipped.grib2"),
+        Path::new("../../tests/fixtures/forecast/noaa-missing-clipped.grib2"),
         &request(ForecastProvider::Noaa),
     )
     .unwrap();

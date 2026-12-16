@@ -197,7 +197,7 @@ Use the locked dependency graph and selected toolchain. For Rust changes without
 desktop changes run:
 
 ```sh
-cargo fmt --check
+cargo fmt --all -- --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```

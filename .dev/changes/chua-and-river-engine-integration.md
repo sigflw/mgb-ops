@@ -8,7 +8,29 @@ extension protocol. It builds on the
 belongs in the contracts; ownership belongs in the architecture; scientific
 qualification belongs in references.
 
-## Delivery status
+## Workspace increment
+
+The [workspace split](../../docs/architecture.md) keeps the Chua revision and
+river protocol unchanged. The adapter distinguishes authentication failures
+from invalid data and unavailable cycles. Only unavailability permits fallback.
+The focused conversion test supplies classified stream errors. Live 401 and
+403 responses and typed error propagation through scheduling remain unqualified.
+
+The [Jacuí capture](../../crates/mgb-prepro/tests/regression/jacui/README.md)
+verified 53 manifest files. All five BHAE stages ran through the integrated CLI
+with candidate outputs feeding subsequent stages. All 15 products compared
+successfully, including 527 sampled minis. The capture starts from cropped
+inputs and a supplied HRU raster. A complete basin run still needs source
+acquisition, reviewed HRU construction and parameter choices, simulation-file
+generation and independent engine checks.
+
+The earlier engine evidence below remains scoped to its recorded fixture and
+binary. RS-Hydro operational acceptance still requires an approved engine and
+regional inputs, station and outlet rules, source freshness and outage policy,
+historical issuance tests, restart or warm-up qualification and supervised
+shadow cycles before distribution.
+
+## Delivery status before the workspace split
 
 The acquisition and engine implementations passed combined validation. The Chua
 prerequisite is merged and the dependency is pinned to that committed source.

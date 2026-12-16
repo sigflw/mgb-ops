@@ -18,7 +18,7 @@ fn cli_acquisition_routes_live_failures_away_from_json() {
     )
     .unwrap();
     let acquire = |json| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_mgb-ops"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_mgb"));
         command
             .args(["observation", "acquire", "--workspace"])
             .arg(&workspace)

@@ -134,6 +134,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "accurate"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4f209f0bc218ee6cf50db56ec0d9fe10b3cbfb6f3900d019b36c8fdb6d3bc03e"
+dependencies = [
+ "cfg-if",
+ "ieee754",
+ "num-traits",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -858,6 +869,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23f756521115a60a84bc45722261eaf03aa6a59d886c9c3b41d08ac1c39e3e24"
 
 [[package]]
+name = "bin-rs"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76470098509d8c31d514e231dfd885a2477a8f6a0e500ec30e0b54f125d0ea49"
+
+[[package]]
 name = "bindgen"
 version = "0.69.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1005,6 +1022,12 @@ checksum = "7436b21fd6195415058eb41c9090e156b556bc7e0377bb57c5c026a421521525"
 dependencies = [
  "rustc_version",
 ]
+
+[[package]]
+name = "branches"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "570b591f2c5947596f3e5b0fcf59a71068ece15aa710446ce7eb670c3620350c"
 
 [[package]]
 name = "brotli"
@@ -1270,7 +1293,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "terrio",
+ "terrio 0.8.0",
  "tokio",
  "zarrs",
  "zarrs_icechunk",
@@ -1703,7 +1726,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0b1fab2ae45819af2d0731d60f2afe17227ebb1a1538a236da84c93e9a60162"
 dependencies = [
  "dispatch2",
- "nix",
+ "nix 0.31.3",
  "windows-sys 0.61.2",
 ]
 
@@ -1892,6 +1915,15 @@ name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
+
+[[package]]
+name = "earcut"
+version = "0.4.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "88459a2a8e3a514b6e6de38cf3aaa9250a894cb098f74a932db77fcc8341b6d0"
+dependencies = [
+ "num-traits",
+]
 
 [[package]]
 name = "ecolor"
@@ -2339,6 +2371,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b97b65636e5b9ef369943878ac74335ba1c55c1cb6adbf1e2c293c624248d693"
 
 [[package]]
+name = "fearless_simd"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a7107516a8be9a4ffe92495f3dbfe04348be0ad18f17c67a1d846511f99e599"
+
+[[package]]
 name = "filetime"
 version = "0.2.29"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2383,6 +2421,19 @@ dependencies = [
  "crc32fast",
  "miniz_oxide 0.9.1",
  "zlib-rs",
+]
+
+[[package]]
+name = "flatgeobuf"
+version = "6.0.1"
+dependencies = [
+ "byteorder",
+ "fallible-streaming-iterator",
+ "flatbuffers 24.12.23",
+ "geo-traits",
+ "geozero",
+ "log",
+ "tempfile",
 ]
 
 [[package]]
@@ -2659,6 +2710,7 @@ version = "0.33.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "30eb1fdc57c1e5cfd11826fe0caec4b9dc7901f3758263bb506228d88c8d9e9a"
 dependencies = [
+ "earcut",
  "float_next_after 2.0.0",
  "geo-types",
  "geographiclib-rs",
@@ -2674,6 +2726,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "geo-traits"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e7c353d12a704ccfab1ba8bfb1a7fe6cb18b665bf89d37f4f7890edcd260206"
+dependencies = [
+ "geo-types",
+]
+
+[[package]]
 name = "geo-types"
 version = "0.7.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2681,6 +2742,7 @@ checksum = "777d18aa0f12f8b285331cd867133ee14422b3f023f6d388034c47d43e28786a"
 dependencies = [
  "approx",
  "num-traits",
+ "rayon",
  "rstar 0.10.0",
  "rstar 0.11.0",
  "rstar 0.12.2",
@@ -2698,7 +2760,21 @@ version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c5a7f08910fd98737a6eda7568e7c5e645093e073328eeef49758cfe8b0489c7"
 dependencies = [
+ "accurate",
  "libm",
+]
+
+[[package]]
+name = "geozero"
+version = "0.15.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "db5eda63aa99ac06160fd53328ed75c34f14e3196d3f56a3649e247ed796e54b"
+dependencies = [
+ "log",
+ "scroll",
+ "serde_json",
+ "thiserror 2.0.21",
+ "wkt",
 ]
 
 [[package]]
@@ -3303,6 +3379,9 @@ name = "i_key_sort"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d73d122b937fca067feb0ad74f62388920272b27c356d4df2d0cfdd59e044cf0"
+dependencies = [
+ "rayon",
+]
 
 [[package]]
 name = "i_overlay"
@@ -3314,6 +3393,7 @@ dependencies = [
  "i_key_sort",
  "i_shape",
  "i_tree",
+ "rayon",
 ]
 
 [[package]]
@@ -3673,6 +3753,12 @@ dependencies = [
  "icu_normalizer",
  "icu_properties",
 ]
+
+[[package]]
+name = "ieee754"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9007da9cacbd3e6343da136e98b0d2df013f553d35bdec8b518f07bea768e19c"
 
 [[package]]
 name = "image"
@@ -4630,46 +4716,183 @@ dependencies = [
 ]
 
 [[package]]
-name = "mgb-ops"
+name = "mgb-analysis"
 version = "0.1.0"
 dependencies = [
- "ab_glyph",
- "atomicwrites",
  "chrono",
  "chrono-tz",
- "chua",
+ "csv",
+ "mgb-domain",
+ "serde",
+ "serde_json",
+ "sha2",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "mgb-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "chrono",
+ "chrono-tz",
  "clap",
  "csv",
  "ctrlc",
+ "flatbuffers 24.12.23",
+ "flatgeobuf",
+ "geo",
+ "geozero",
+ "mgb-ops",
+ "mgb-prepro",
+ "nix 0.32.0",
+ "pollster 0.4.0",
+ "proc-macro2",
+ "rstar 0.14.0",
+ "rust-hdf5 0.7.16",
+ "rustc-hash 2.1.3",
+ "serde",
+ "serde_json",
+ "sha2",
+ "syn 2.0.119",
+ "tempfile",
+ "terrio 0.10.0",
+ "terrio-crs 0.3.0",
+ "tiff",
+ "toml 0.9.12+spec-1.1.0",
+ "turso",
+ "wbvector",
+ "wkt",
+]
+
+[[package]]
+name = "mgb-domain"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "mgb-gui"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "chrono",
+ "chrono-tz",
  "eframe",
  "egui_commonmark",
  "egui_extras",
  "geo",
+ "lyon_tessellation",
+ "mgb-ops",
+ "png 0.18.1",
+ "pollster 0.4.0",
+ "pulldown-cmark",
+ "rfd",
+ "rsplot",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "terrio 0.8.0",
+ "toml 0.9.12+spec-1.1.0",
+ "walkers",
+ "winresource",
+]
+
+[[package]]
+name = "mgb-model"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "mgb-store",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "mgb-ops"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "chua",
+ "csv",
  "getrandom 0.4.3",
  "krilla",
  "lettre",
- "lyon_tessellation",
- "png 0.18.1",
- "pollster 0.4.0",
- "proc-macro2",
- "pulldown-cmark",
+ "mgb-analysis",
+ "mgb-model",
+ "mgb-store",
  "resvg",
- "rfd",
- "rsplot",
+ "rust-hdf5 0.7.16",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "terrio 0.8.0",
+ "toml 0.9.12+spec-1.1.0",
+]
+
+[[package]]
+name = "mgb-prepro"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bytemuck",
+ "chrono",
+ "clap",
+ "csv",
+ "flatbuffers 24.12.23",
+ "flatgeobuf",
+ "geo",
+ "geographiclib-rs",
+ "geozero",
+ "rstar 0.14.0",
+ "rustc-hash 2.1.3",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sysinfo",
+ "tempfile",
+ "terrio 0.10.0",
+ "terrio-crs 0.3.0",
+ "tiff",
+ "wbvector",
+ "wkt",
+ "zefiro",
+ "zrip",
+]
+
+[[package]]
+name = "mgb-store"
+version = "0.1.0"
+dependencies = [
+ "atomicwrites",
+ "chrono",
+ "chrono-tz",
+ "getrandom 0.4.3",
+ "mgb-domain",
+ "pollster 0.4.0",
  "rust-hdf5 0.7.16",
  "rustix 1.1.6",
  "same-file",
  "serde",
  "serde_json",
  "sha2",
- "syn 2.0.119",
  "tempfile",
- "terrio",
+ "terrio 0.8.0",
  "toml 0.9.12+spec-1.1.0",
  "turso",
- "walkers",
  "wbvector",
- "winresource",
 ]
 
 [[package]]
@@ -4926,6 +5149,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "nix"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+]
+
+[[package]]
 name = "nohash-hasher"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4948,6 +5183,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "df9761775871bdef83bee530e60050f7e54b1105350d6884eb0fb4f46c2f9405"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "ntapi"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3b335231dfd352ffb0f8017f3b6027a4917f7df785ea2143d8af2adc66980ae"
+dependencies = [
+ "winapi",
 ]
 
 [[package]]
@@ -5253,6 +5497,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-io-kit"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33fafba39597d6dc1fb709123dfa8289d39406734be322956a69f0931c73bb15"
+dependencies = [
+ "libc",
+ "objc2-core-foundation",
+]
+
+[[package]]
 name = "objc2-io-surface"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5415,7 +5669,7 @@ dependencies = [
  "hyper",
  "itertools 0.15.0",
  "md-5",
- "nix",
+ "nix 0.31.3",
  "parking_lot",
  "percent-encoding",
  "quick-xml 0.41.0",
@@ -5772,22 +6026,22 @@ checksum = "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
 
 [[package]]
 name = "pin-project"
-version = "1.1.13"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2466b2336ed02bcdca6b294417127b90ec92038d1d5c4fbeac971a922e0e0924"
+checksum = "a6c2123f4708bbd422630a6dae7c03f678b1ce1f1c99e4c4b3beac69c8174cc9"
 dependencies = [
  "pin-project-internal",
 ]
 
 [[package]]
 name = "pin-project-internal"
-version = "1.1.13"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c96395f0a926bc13b1c17622aaddda1ecb55d49c8f1bf9777e4d877800a43f8b"
+checksum = "358938fd6df944c1e44bb328b60fb275f13c804aac47ba26a1165d45a3f87756"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -7080,6 +7334,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
+name = "scroll"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1257cd4248b4132760d6524d6dda4e053bc648c9070b960929bf50cfb1e7add"
+
+[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7725,6 +7985,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sysinfo"
+version = "0.38.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92ab6a2f8bfe508deb3c6406578252e491d299cbbf3bc0529ecc3313aee4a52f"
+dependencies = [
+ "libc",
+ "memchr",
+ "ntapi",
+ "objc2-core-foundation",
+ "objc2-io-kit",
+ "windows",
+]
+
+[[package]]
 name = "system-configuration"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7818,7 +8092,7 @@ dependencies = [
  "spade",
  "tar",
  "tempfile",
- "terrio-crs",
+ "terrio-crs 0.2.3",
  "thiserror 2.0.21",
  "tiff",
  "wbprojection",
@@ -7829,6 +8103,48 @@ dependencies = [
  "windows-sys 0.61.2",
  "zip 9.5.1",
  "zlib-rs",
+ "zune-core",
+ "zune-jpegxl",
+]
+
+[[package]]
+name = "terrio"
+version = "0.10.0"
+dependencies = [
+ "encoding_rs",
+ "fdeflate",
+ "flate2",
+ "geo",
+ "half",
+ "image-webp",
+ "jpeg-decoder",
+ "jpeg-encoder 0.7.1",
+ "libc",
+ "memmap2 0.9.12",
+ "png 0.18.1",
+ "quick-xml 0.42.0",
+ "rayon",
+ "rstar 0.14.0",
+ "same-file",
+ "serde",
+ "serde_json",
+ "shlex 2.0.1",
+ "spade",
+ "tar",
+ "tempfile",
+ "terrio-crs 0.3.0",
+ "thiserror 2.0.21",
+ "tiff",
+ "wbprojection",
+ "wbraster",
+ "wbvector",
+ "webp-rust 0.5.0",
+ "weezl 0.2.1",
+ "windows-sys 0.61.2",
+ "zefiro",
+ "zip 9.5.1",
+ "zlib-rs",
+ "zrip",
  "zune-core",
  "zune-jpegxl",
 ]
@@ -7846,6 +8162,20 @@ dependencies = [
  "thiserror 2.0.21",
  "tiff",
  "wbprojection",
+]
+
+[[package]]
+name = "terrio-crs"
+version = "0.3.0"
+dependencies = [
+ "geographiclib-rs",
+ "libc",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tiff",
+ "wbprojection",
+ "zrip",
 ]
 
 [[package]]
@@ -8343,7 +8673,7 @@ dependencies = [
  "aristo",
  "bigdecimal",
  "bitflags 2.13.2",
- "branches",
+ "branches 0.4.6",
  "bumpalo",
  "bytemuck",
  "cfg_aliases",
@@ -8803,7 +9133,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b2e9aed918117e8152c9eddfd8362d73c465c23f26c44786aa331707b8a64fa2"
 dependencies = [
  "bytemuck",
- "fearless_simd",
+ "fearless_simd 0.4.1",
  "guillotiere",
  "log",
  "peniko",
@@ -9196,7 +9526,7 @@ version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d5967f27dbd1796f7ca3f9f555500ed7ae4aef4c153bf1f8e9e8a72751ed1b4"
 dependencies = [
- "bin-rs",
+ "bin-rs 0.0.10",
 ]
 
 [[package]]
@@ -9205,7 +9535,16 @@ version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "50c858a3ae7a705e41370c569e3317b5e85b167700dc77b3c14e71a9ed077f71"
 dependencies = [
- "bin-rs",
+ "bin-rs 0.0.10",
+]
+
+[[package]]
+name = "webp-rust"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6f3d550cc6c1263fe13dab53172d0cbb8251dabb90199c14ab4db6102d94f2f5"
+dependencies = [
+ "bin-rs 0.1.0",
 ]
 
 [[package]]
@@ -9837,6 +10176,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
+name = "wkt"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "efb2b923ccc882312e559ffaa832a055ba9d1ac0cc8e86b3e25453247e4b81d7"
+dependencies = [
+ "geo-traits",
+ "geo-types",
+ "log",
+ "num-traits",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "write-fonts"
 version = "0.48.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10316,6 +10668,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "zefiro"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ec33ab097454fda0fd0e2f3080eb03f7cafd2dba9626cdaad4cadea88b76789c"
+dependencies = [
+ "branches 0.5.1",
+ "twox-hash",
+]
+
+[[package]]
 name = "zerocopy"
 version = "0.8.63"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10453,7 +10815,7 @@ dependencies = [
  "indexmap 2.14.2",
  "libc",
  "memchr",
- "nix",
+ "nix 0.31.3",
  "typed-path 0.13.0",
  "windows-sys 0.61.2",
  "zeroize",
@@ -10481,6 +10843,43 @@ dependencies = [
  "crc32fast",
  "log",
  "simd-adler32",
+]
+
+[[package]]
+name = "zrip"
+version = "0.8.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d886ee8c071aed87a037634815bf1b77d66ec90e02122bc031166f4b218bb291"
+dependencies = [
+ "zrip-core",
+ "zrip-decode",
+ "zrip-encode",
+]
+
+[[package]]
+name = "zrip-core"
+version = "0.14.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f6ea7ccd7799d815353fb360e6d2d21207001d58f0a7c02ec9e45d95fe60ae4"
+
+[[package]]
+name = "zrip-decode"
+version = "0.8.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "89ced3ea49c7e49b32b675294304987c3481f2f7b19f3c60ff6b1e4b73eb2ffd"
+dependencies = [
+ "fearless_simd 1.3.0",
+ "zrip-core",
+]
+
+[[package]]
+name = "zrip-encode"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26cf89a0e00fb1e421a0e1b911cdf593178affc2cbcffae62b6dea25089e6fca"
+dependencies = [
+ "fearless_simd 1.3.0",
+ "zrip-core",
 ]
 
 [[package]]

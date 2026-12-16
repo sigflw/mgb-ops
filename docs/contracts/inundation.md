@@ -24,7 +24,7 @@ The standard CLI build includes the processor.
 See the [build prerequisites](../../README.md#development).
 
 ```sh
-mgb-ops inundation process \
+mgb inundation process \
   --run /region/cache --scenario <scenario-id> \
   --hand /region/data/source/HAND_Flood.tif \
   --catchments /region/data/source/catchments.tif
