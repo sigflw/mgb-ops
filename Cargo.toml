@@ -17,7 +17,7 @@ todo = "warn"
 unimplemented = "warn"
 
 [workspace.dependencies]
-chua = { git = "https://github.com/sigflw/chua", rev = "af3300beb525955dc60c40845cc3841fcf0a8903" }
+chua = { git = "https://github.com/sigflw/chua", rev = "6d1e6a404fa3ca12d6a9ffb8065f1e858e2941c6" }
 chrono = { version = "0.4.45", features = ["serde"] }
 chrono-tz = { version = "0.10.4", features = ["serde"] }
 clap = { version = "4", features = ["derive"] }

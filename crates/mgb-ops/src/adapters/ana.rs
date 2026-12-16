@@ -195,22 +195,22 @@ pub(crate) fn native_ana(
 ) -> Result<Vec<AnaReading>, String> {
     let mut rows = Vec::new();
     for variable in variables {
+        let (native_variable, unit) = match variable {
+            AnaVariable::Rain => ("precipitation", "mm"),
+            AnaVariable::Level => ("water_level", "cm"),
+            AnaVariable::Flow => ("discharge", "m3/s"),
+        };
         let selected = batches
             .iter()
-            .filter(|b| b.dataset.variable == variable.code())
+            .filter(|b| b.dataset.variable == native_variable)
             .cloned()
             .collect::<Vec<_>>();
-        let unit = match variable {
-            AnaVariable::Rain => "mm",
-            AnaVariable::Level => "cm",
-            AnaVariable::Flow => "m3/s",
-        };
         let values = super::chua::rows(
             &selected,
             "ana",
             station_code,
             "telemetry-xml",
-            variable.code(),
+            native_variable,
             unit,
         )?;
         for (at, value) in values {

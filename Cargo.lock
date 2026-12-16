@@ -864,12 +864,6 @@ dependencies = [
 
 [[package]]
 name = "bin-rs"
-version = "0.0.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23f756521115a60a84bc45722261eaf03aa6a59d886c9c3b41d08ac1c39e3e24"
-
-[[package]]
-name = "bin-rs"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "76470098509d8c31d514e231dfd885a2477a8f6a0e500ec30e0b54f125d0ea49"
@@ -1264,7 +1258,7 @@ dependencies = [
 [[package]]
 name = "chua"
 version = "0.1.0"
-source = "git+https://github.com/sigflw/chua?rev=af3300beb525955dc60c40845cc3841fcf0a8903#af3300beb525955dc60c40845cc3841fcf0a8903"
+source = "git+https://github.com/sigflw/chua?rev=6d1e6a404fa3ca12d6a9ffb8065f1e858e2941c6#6d1e6a404fa3ca12d6a9ffb8065f1e858e2941c6"
 dependencies = [
  "anyhow",
  "arrow-array",
@@ -1275,9 +1269,14 @@ dependencies = [
  "clap",
  "csv",
  "encoding_rs",
+ "futures-util",
+ "http-body-util",
  "httpdate",
+ "hyper",
+ "hyper-util",
  "icechunk",
  "parquet",
+ "percent-encoding",
  "reqwest 0.12.28",
  "ring",
  "roxmltree",
@@ -1287,8 +1286,10 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "terrio 0.8.0",
+ "terrio",
  "tokio",
+ "tokio-util",
+ "webbrowser",
  "zarrs",
  "zarrs_icechunk",
  "zarrs_object_store",
@@ -3332,6 +3333,7 @@ dependencies = [
  "http",
  "http-body",
  "httparse",
+ "httpdate",
  "itoa",
  "pin-project-lite",
  "smallvec",
@@ -3627,7 +3629,7 @@ dependencies = [
  "serde_with",
  "thiserror 2.0.21",
  "tracing-error",
- "typed-path 0.13.0",
+ "typed-path",
 ]
 
 [[package]]
@@ -4151,21 +4153,6 @@ name = "jpeg-decoder"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
-dependencies = [
- "rayon",
-]
-
-[[package]]
-name = "jpeg-encoder"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b454d911ac55068f53495488d8ccd0646eaa540c033a28ee15b07838afafb01f"
-
-[[package]]
-name = "jpeg-encoder"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0370574b86f7eca156b9f298392b5e69a23f8c86f3f865add60bbc2e79467a6"
 
 [[package]]
 name = "js-sys"
@@ -4176,184 +4163,6 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "jxl-bitstream"
-version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b480e752277e29eb4054f69546887a9b84656fe78c08f54ba5850ced98a378fe"
-dependencies = [
- "tracing",
-]
-
-[[package]]
-name = "jxl-coding"
-version = "1.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cd972bcd125e776f1eb241ac50e39f956095a1c2770c64736c968f8946bd9a3c"
-dependencies = [
- "jxl-bitstream",
- "tracing",
-]
-
-[[package]]
-name = "jxl-color"
-version = "0.11.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f316b1358c1711755b3ee8e8cb5c4a1dad12e796233088a7a513440782de80b2"
-dependencies = [
- "jxl-bitstream",
- "jxl-coding",
- "jxl-grid",
- "jxl-image",
- "jxl-oxide-common",
- "jxl-threadpool",
- "tracing",
-]
-
-[[package]]
-name = "jxl-frame"
-version = "0.13.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d967c6fd669c7c01060b5022d8835fa82fd46b06ffc98b549f17600a097c2b3"
-dependencies = [
- "jxl-bitstream",
- "jxl-coding",
- "jxl-grid",
- "jxl-image",
- "jxl-modular",
- "jxl-oxide-common",
- "jxl-threadpool",
- "jxl-vardct",
- "tracing",
-]
-
-[[package]]
-name = "jxl-grid"
-version = "0.6.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "01671307879a033bfa52e6e8784b941aca770b3f3a7d33830b455b6844f793fb"
-dependencies = [
- "tracing",
-]
-
-[[package]]
-name = "jxl-image"
-version = "0.13.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c5f752d62577c702a94dbbce4045caf08cb58639e8a4d56464b40ecf33ffe565"
-dependencies = [
- "jxl-bitstream",
- "jxl-grid",
- "jxl-oxide-common",
- "tracing",
-]
-
-[[package]]
-name = "jxl-jbr"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e35d032bcec660647828527ff42c6f5776d2fd44b8357f9f6d9ac6dc07218e46"
-dependencies = [
- "brotli-decompressor",
- "jxl-bitstream",
- "jxl-frame",
- "jxl-grid",
- "jxl-image",
- "jxl-modular",
- "jxl-oxide-common",
- "jxl-threadpool",
- "jxl-vardct",
- "tracing",
-]
-
-[[package]]
-name = "jxl-modular"
-version = "0.11.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2a2f045b24c738dd91d482be385512b512721ae08a671bd4b27bf1c47f215235"
-dependencies = [
- "jxl-bitstream",
- "jxl-coding",
- "jxl-grid",
- "jxl-oxide-common",
- "jxl-threadpool",
- "tracing",
-]
-
-[[package]]
-name = "jxl-oxide"
-version = "0.12.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d36c662923f47586880211f3bc7c0d83fb3a9b410d278c7bde93450748abeef3"
-dependencies = [
- "brotli-decompressor",
- "jxl-bitstream",
- "jxl-color",
- "jxl-frame",
- "jxl-grid",
- "jxl-image",
- "jxl-jbr",
- "jxl-oxide-common",
- "jxl-render",
- "jxl-threadpool",
- "tracing",
-]
-
-[[package]]
-name = "jxl-oxide-common"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b62394c5021b3a9e7e0dbb2d639d555d019090c9946c39f6d3b09d390db4157b"
-dependencies = [
- "jxl-bitstream",
-]
-
-[[package]]
-name = "jxl-render"
-version = "0.12.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d34386bfdb6a19b5a30cc9beb4d475d537422c31ae8c39bb69640fcce3fcaf19"
-dependencies = [
- "bytemuck",
- "jxl-bitstream",
- "jxl-coding",
- "jxl-color",
- "jxl-frame",
- "jxl-grid",
- "jxl-image",
- "jxl-modular",
- "jxl-oxide-common",
- "jxl-threadpool",
- "jxl-vardct",
- "tracing",
-]
-
-[[package]]
-name = "jxl-threadpool"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "25f15eb830aa77a7f21148d72e153562a26bfe570139bd4922eab1908dd499d3"
-dependencies = [
- "rayon",
- "rayon-core",
- "tracing",
-]
-
-[[package]]
-name = "jxl-vardct"
-version = "0.11.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce72a18c6d3a47172ab6c479be2bdb56f22066b5d7092663f03b4490820b4511"
-dependencies = [
- "jxl-bitstream",
- "jxl-coding",
- "jxl-grid",
- "jxl-modular",
- "jxl-oxide-common",
- "jxl-threadpool",
- "tracing",
 ]
 
 [[package]]
@@ -4677,15 +4486,6 @@ dependencies = [
 
 [[package]]
 name = "lz4_flex"
-version = "0.11.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "373f5eceeeab7925e0c1098212f2fbc4d416adec9d35051a6ab251e824c1854a"
-dependencies = [
- "twox-hash",
-]
-
-[[package]]
-name = "lz4_flex"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac34a2669aea5e5a89a9c979652342c2ad557af1c690d43251702a924d11cf73"
@@ -4812,8 +4612,8 @@ dependencies = [
  "sha2",
  "syn 2.0.119",
  "tempfile",
- "terrio 0.14.2",
- "terrio-crs 0.4.0",
+ "terrio",
+ "terrio-crs",
  "tiff",
  "toml 0.9.12+spec-1.1.0",
  "turso",
@@ -4852,7 +4652,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "terrio 0.14.2",
+ "terrio",
  "toml 0.9.12+spec-1.1.0",
  "walkers",
  "winresource",
@@ -4893,7 +4693,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "terrio 0.14.2",
+ "terrio",
  "toml 0.9.12+spec-1.1.0",
 ]
 
@@ -4917,8 +4717,8 @@ dependencies = [
  "sha2",
  "sysinfo",
  "tempfile",
- "terrio 0.14.2",
- "terrio-crs 0.4.0",
+ "terrio",
+ "terrio-crs",
  "tiff",
  "toml 0.9.12+spec-1.1.0",
  "wbvector",
@@ -4942,7 +4742,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
- "terrio 0.14.2",
+ "terrio",
  "toml 0.9.12+spec-1.1.0",
  "turso",
  "wbvector",
@@ -7301,24 +7101,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ruzstd"
-version = "0.8.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7c1c839d570d835527c9a5e4db7cb2198683a988cb9d7293fc8674e6bd58fc8"
-dependencies = [
- "twox-hash",
-]
-
-[[package]]
-name = "ruzstd"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
-dependencies = [
- "twox-hash",
-]
-
-[[package]]
 name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8087,7 +7869,6 @@ checksum = "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840"
 dependencies = [
  "filetime",
  "libc",
- "xattr",
 ]
 
 [[package]]
@@ -8114,49 +7895,6 @@ dependencies = [
 
 [[package]]
 name = "terrio"
-version = "0.8.0"
-source = "git+https://github.com/opengeos/terrio?rev=29fd6e78ba290e37e58aac16df61883e8ed4aed3#29fd6e78ba290e37e58aac16df61883e8ed4aed3"
-dependencies = [
- "encoding_rs",
- "fdeflate",
- "flate2",
- "geo 0.33.1",
- "half",
- "image-webp",
- "jpeg-decoder",
- "jpeg-encoder 0.7.1",
- "jxl-oxide",
- "libc",
- "png 0.18.1",
- "quick-xml 0.42.0",
- "rayon",
- "rstar 0.14.0",
- "rust-aec",
- "ruzstd 0.9.1",
- "same-file",
- "serde",
- "serde_json",
- "shlex 2.0.1",
- "spade",
- "tar",
- "tempfile",
- "terrio-crs 0.2.3",
- "thiserror 2.0.21",
- "tiff",
- "wbprojection",
- "wbraster",
- "wbvector",
- "webp-rust 0.3.2",
- "weezl 0.2.1",
- "windows-sys 0.61.2",
- "zip 9.5.1",
- "zlib-rs",
- "zune-core",
- "zune-jpegxl",
-]
-
-[[package]]
-name = "terrio"
 version = "0.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "de5f5c204f45fa3e26e121c2e25980895fae2a3d2a734885649d5dfbb265972b"
@@ -8177,6 +7915,7 @@ dependencies = [
  "quick-xml 0.42.0",
  "rayon",
  "rstar 0.14.0",
+ "rust-aec",
  "rustix 1.1.6",
  "same-file",
  "serde",
@@ -8185,32 +7924,17 @@ dependencies = [
  "spade",
  "tar",
  "tempfile",
- "terrio-crs 0.4.0",
+ "terrio-crs",
  "thiserror 2.0.21",
  "tiff",
  "wbprojection",
- "webp-rust 0.5.0",
+ "webp-rust",
  "weezl 0.2.1",
  "windows-sys 0.101.0",
  "zip 9.5.1",
  "zlib-rs",
  "zrip",
  "zune-core",
-]
-
-[[package]]
-name = "terrio-crs"
-version = "0.2.3"
-source = "git+https://github.com/opengeos/terrio?rev=29fd6e78ba290e37e58aac16df61883e8ed4aed3#29fd6e78ba290e37e58aac16df61883e8ed4aed3"
-dependencies = [
- "geographiclib-rs",
- "libc",
- "ruzstd 0.9.1",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tiff",
- "wbprojection",
 ]
 
 [[package]]
@@ -8878,12 +8602,6 @@ dependencies = [
 
 [[package]]
 name = "typed-path"
-version = "0.12.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54ec2755506471f54baf5e4bb5499d8e510cc1caf271270e778a736bd2d7336c"
-
-[[package]]
-name = "typed-path"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
@@ -9474,38 +9192,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wbgeotiff"
-version = "0.1.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f94d40b7a6f808f6d15622230940cc796f3e8b4594328eba4e85b881e73498f"
-dependencies = [
- "flate2",
- "jpeg-decoder",
- "jpeg-encoder 0.6.1",
- "jxl-oxide",
- "lz4_flex 0.11.6",
- "png 0.17.16",
- "rayon",
- "thiserror 1.0.69",
- "webp-rust 0.2.1",
- "weezl 0.1.12",
- "zune-core",
- "zune-jpegxl",
-]
-
-[[package]]
-name = "wbhdf"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3081b5bab8f8bbc5913f820e9deec74b00c4f636def956ae0e23e83aefe1e447"
-dependencies = [
- "byteorder",
- "flate2",
- "miniz_oxide 0.8.9",
- "thiserror 1.0.69",
-]
-
-[[package]]
 name = "wbprojection"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9514,30 +9200,6 @@ dependencies = [
  "rayon",
  "thiserror 1.0.69",
  "wide",
-]
-
-[[package]]
-name = "wbraster"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ef76e1913c1e729aee4bbe2566212b6c405548dda360b5f6dc5ef78c870452b"
-dependencies = [
- "flate2",
- "jpeg-decoder",
- "jpeg-encoder 0.7.1",
- "lz4_flex 0.13.1",
- "png 0.18.1",
- "rayon",
- "ruzstd 0.8.3",
- "serde",
- "serde_json",
- "tar",
- "thiserror 2.0.21",
- "wbgeotiff",
- "wbhdf",
- "wbprojection",
- "wide",
- "zip 8.6.0",
 ]
 
 [[package]]
@@ -9572,21 +9234,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "webp-rust"
-version = "0.2.1"
+name = "webbrowser"
+version = "1.2.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7d5967f27dbd1796f7ca3f9f555500ed7ae4aef4c153bf1f8e9e8a72751ed1b4"
+checksum = "13b31216ad837f3f4062538be333d8431d37c11832ef86924a3d0ad50defdc2f"
 dependencies = [
- "bin-rs 0.0.10",
-]
-
-[[package]]
-name = "webp-rust"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50c858a3ae7a705e41370c569e3317b5e85b167700dc77b3c14e71a9ed077f71"
-dependencies = [
- "bin-rs 0.0.10",
+ "jni",
+ "log",
+ "ndk-context",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
+ "url",
+ "web-sys",
 ]
 
 [[package]]
@@ -9595,7 +9255,7 @@ version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6f3d550cc6c1263fe13dab53172d0cbb8251dabb90199c14ab4db6102d94f2f5"
 dependencies = [
- "bin-rs 0.1.0",
+ "bin-rs",
 ]
 
 [[package]]
@@ -10321,16 +9981,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
 
 [[package]]
-name = "xattr"
-version = "1.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "963d6fab92d5504b971dc8bd90ca743c2575e590bc8071ea5bc571598667ae08"
-dependencies = [
- "libc",
- "rustix 1.1.6",
-]
-
-[[package]]
 name = "xcursor"
 version = "0.3.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10846,20 +10496,6 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "8.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2d04a6b5381502aa6087c94c669499eb1602eb9c5e8198e534de571f7154809b"
-dependencies = [
- "crc32fast",
- "flate2",
- "indexmap 2.14.2",
- "memchr",
- "typed-path 0.12.4",
- "zopfli",
-]
-
-[[package]]
-name = "zip"
 version = "9.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3476fd497ac8af5b1ec7b51acab7bef380f7e8dd8e0487595bafd839417a302"
@@ -10872,7 +10508,7 @@ dependencies = [
  "libc",
  "memchr",
  "nix 0.31.3",
- "typed-path 0.13.0",
+ "typed-path",
  "windows-sys 0.61.2",
  "zeroize",
 ]
@@ -10995,15 +10631,6 @@ name = "zune-jpeg"
 version = "0.5.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
-dependencies = [
- "zune-core",
-]
-
-[[package]]
-name = "zune-jpegxl"
-version = "0.5.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cba11ecd07cc23351500e840ae03841b7e4997923ec8e4832ee3ae199ea0b6b4"
 dependencies = [
  "zune-core",
 ]

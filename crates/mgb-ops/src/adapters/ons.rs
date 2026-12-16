@@ -107,7 +107,10 @@ pub(crate) fn native_ons(
             || dataset.product != "hourly"
             || dataset.units != "m3/s"
             || dataset.statistic != "as_published"
-            || !matches!(dataset.variable.as_str(), "inflow" | "outflow")
+            || !matches!(
+                dataset.variable.as_str(),
+                "discharge_inflow" | "discharge_outflow"
+            )
             || !batch.block.axes.is_empty()
         {
             return Err("inconsistent native ONS metadata".into());
@@ -115,7 +118,7 @@ pub(crate) fn native_ons(
         if !reservoirs.contains(&station.code) {
             continue;
         }
-        let component = usize::from(dataset.variable == "outflow");
+        let component = usize::from(dataset.variable == "discharge_outflow");
         let aligned = chua::analysis::align_time(
             dataset,
             &batch.block,

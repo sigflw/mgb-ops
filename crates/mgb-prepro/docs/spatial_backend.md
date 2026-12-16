@@ -43,8 +43,8 @@ Scale and offset metadata are not implicitly applied to stored samples.
 
 ## Maintaining the adapters
 
-Direct dependencies use registry releases without local patches. Chua still
-selects a separate upstream Terrio revision through its own dependency graph.
+The workspace and Chua share the same published Terrio release. Chua enables
+the GRIB driver for provider intake.
 Changes must pass the synthetic fixtures
 and captured Jacui comparisons without changing expected products or tolerances.
 The preserved native comparator remains the independent migration oracle.

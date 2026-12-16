@@ -204,7 +204,7 @@ pub(crate) fn normalize_native_forecast(
             let dataset = &batch.dataset;
             if dataset.provider != provider
                 || dataset.product != request.model
-                || dataset.variable != "rain"
+                || dataset.variable != "precipitation"
                 || dataset.units != expected_units
                 || dataset.statistic != "accumulation"
                 || dataset.station.is_some()

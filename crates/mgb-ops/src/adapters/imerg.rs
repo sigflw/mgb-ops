@@ -58,7 +58,7 @@ pub(crate) fn normalize_native_imerg(
         let batch = &source.batches[0];
         if batch.dataset.provider != "nasa"
             || batch.dataset.product != "imerg-early-v07"
-            || batch.dataset.variable != "precipitation_rate"
+            || batch.dataset.variable != "precipitation"
             || batch.dataset.units != "mm/hr"
             || batch.dataset.statistic != "mean"
             || batch.dataset.station.is_some()

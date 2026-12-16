@@ -729,7 +729,7 @@ mod tests {
             chua::acquisition::Source::Bndmet,
             "rain.json",
             raw,
-            &["rain"],
+            &["precipitation"],
             "A801",
         );
         let sources = attempt.sources.clone();
@@ -774,7 +774,7 @@ mod tests {
             chua::acquisition::Source::Bndmet,
             "rain.json",
             raw,
-            &["rain"],
+            &["precipitation"],
             "A801",
         );
         attempt
@@ -797,7 +797,7 @@ mod tests {
             chua::acquisition::Source::Bndmet,
             "rain-revised.json",
             br#"[["2026-11-22T10:00:00Z",1]]"#,
-            &["rain"],
+            &["precipitation"],
             "A801",
         );
         let sources = vec![attempt.sources.last().unwrap().clone()];
