@@ -47,8 +47,8 @@ fn encoding_plan(
         .min(jobs)
         .min(available / encoder_bytes)
         .max(1);
-    // Codec workers plus I/O coordinators retain the previous workers+caller ceiling.
-    Ok((concurrent, workers.saturating_sub(concurrent - 1).max(1)))
+    // Each concurrent writer receives a separate scoped Terrio thread limit.
+    Ok((concurrent, workers / concurrent))
 }
 
 const GEOMETRY_CACHE_BYTES: usize = 8 * MIB;
@@ -1296,17 +1296,15 @@ pub fn prepare_dataset_with_progress(
             false,
         ),
     ]);
-    let context = terrio::ExecutionContext::new(codec_workers)?;
     for batch in jobs.chunks(concurrent) {
         thread::scope(|scope| -> Result<()> {
             let mut handles = Vec::new();
             for (ds, name, resampling, dtype, metres) in batch {
                 let directory = staging.path();
                 let grid = &grid;
-                let context = &context;
                 handles.push(scope.spawn(move || -> Result<()> {
                     let path = directory.join(name);
-                    io::finish_cog_in(ds, &path, codec_workers, Some(resampling), context)?;
+                    io::finish_cog(ds, &path, codec_workers, Some(resampling))?;
                     io::validate_raster(&Dataset::open(&path)?, &path, grid, dtype, *metres)
                 }));
             }
@@ -1446,7 +1444,7 @@ mod tests {
                 .to_string()
                 .contains("One COG encoder requires")
         );
-        assert_eq!(encoding_plan(&grid, 4 * 1024 * MIB, 4, 2, 4)?, (2, 3));
+        assert_eq!(encoding_plan(&grid, 4 * 1024 * MIB, 4, 2, 4)?, (2, 2));
         assert_eq!(encoding_plan(&grid, 4 * 1024 * MIB, 1, 2, 4)?, (1, 1));
         Ok(())
     }

@@ -1,45 +1,57 @@
-// Exercise the patched codec's upstream framing and allocation-bound tests.
-#[path = "../../../vendor/terrio/src/zstandard.rs"]
-#[allow(dead_code, unexpected_cfgs)]
-mod codec;
+//! Exercise compressed tiles through the same public Terrio API used by preprocessing.
+use terrio::{
+    DataType, Raster, RasterConfig, RasterWriteOptions, Window, WindowOptions, raster::RasterData,
+};
 
 #[test]
-fn bounded_tile_decoder_matches_original_codec_across_block_boundaries() {
-    for length in [0, 1, 8, 4095, 131071, 131072, 131073, 1048576] {
-        let mut state = 0x12345678u32;
-        let data: Vec<_> = (0..length)
-            .map(|i| {
-                state ^= state << 13;
-                state ^= state >> 17;
-                state ^= state << 5;
-                if i % 7 == 0 {
-                    state as u8
-                } else {
-                    (i / 12) as u8
-                }
-            })
-            .collect();
-        for level in [1, 4] {
-            let encoded = zrip::compress(&data, level).unwrap();
-            for limit in [0, length / 2, length, length + 1] {
-                assert_eq!(
-                    codec::frames(&encoded, limit).unwrap(),
-                    &data[..length.min(limit)]
-                );
-            }
-            for position in (0..encoded.len()).step_by((encoded.len() / 7).max(1)) {
-                let mut damaged = encoded.clone();
-                damaged[position] ^= 0x80;
-                let expected = zrip::decompress_with_limit(&damaged, length + 1);
-                let actual = codec::frames(&damaged, length + 1);
-                match (expected, actual) {
-                    (Ok(expected), Ok(actual)) => assert_eq!(actual, expected),
-                    (Err(_), Err(_)) => {}
-                    (expected, actual) => panic!(
-                        "decoder disagreement at {length}/{level}/{position}: {expected:?} vs {actual:?}"
-                    ),
-                }
-            }
-        }
-    }
+fn zstd_windows_cross_tile_boundaries_and_reject_corrupt_frames() -> anyhow::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("tiled.tif");
+    let name = path.to_str().unwrap();
+    let (cols, rows) = (1025, 513);
+    let samples: Vec<_> = (0..cols * rows).map(|i| (i * 531 % 65521) as u16).collect();
+    let raster = Raster::from_data_native(
+        RasterConfig {
+            cols,
+            rows,
+            bands: 1,
+            data_type: DataType::U16,
+            cell_size: 1.,
+            ..Default::default()
+        },
+        RasterData::U16(samples.clone()),
+    )?;
+    terrio::write_raster(
+        &raster,
+        name,
+        &RasterWriteOptions {
+            compression: Some("ZSTD".into()),
+            tile_size: Some(256),
+            ..Default::default()
+        },
+    )?;
+    let mut reader = terrio::open_raster_lazy(name)?;
+    let options = WindowOptions::default();
+    let window = Window::new(254, 255, 771, 258);
+    let RasterData::U16(data) = reader.read_geotiff_samples(window, &options)? else {
+        panic!("stored sample type changed")
+    };
+    let expected: Vec<_> = samples
+        .chunks_exact(cols)
+        .skip(255)
+        .flat_map(|row| row[254..].iter().copied())
+        .collect();
+    assert_eq!(data, expected);
+    let mut bytes = std::fs::read(&path)?;
+    let frame = bytes
+        .windows(4)
+        .position(|w| w == [0x28, 0xb5, 0x2f, 0xfd])
+        .unwrap();
+    bytes[frame] ^= 0xff;
+    let bad = dir.path().join("corrupt.tif");
+    std::fs::write(&bad, bytes)?;
+    let result = terrio::open_raster_lazy(bad.to_str().unwrap())
+        .and_then(|mut r| r.read_geotiff_samples(Window::new(0, 0, cols, rows), &options));
+    assert!(result.is_err());
+    Ok(())
 }

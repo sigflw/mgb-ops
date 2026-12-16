@@ -1,10 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/mgb-*"]
-exclude = ["vendor/terrio", "vendor/flatgeobuf", "vendor/terrio-crs"]
-
-[patch.crates-io]
-terrio-crs = { path = "vendor/terrio-crs" }
 
 # Full dependency debug information makes each test executable expensive to link on HDDs.
 # Keep file/line backtraces; use CARGO_PROFILE_DEV_DEBUG=2 for full debugger information.
@@ -37,7 +33,7 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 same-file = "=1.0.6"
 sha2 = "0.10.9"
 tempfile = "3"
-terrio = { git = "https://github.com/opengeos/terrio", rev = "29fd6e78ba290e37e58aac16df61883e8ed4aed3", version = "0.8.0", default-features = false }
+terrio = { version = "=0.14.2", default-features = false, features = ["geotiff", "sqlite"] }
 toml = "0.9"
 turso = { version = "=0.9.0-pre.6", default-features = false }
 pollster = "0.4"

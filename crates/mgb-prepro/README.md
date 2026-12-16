@@ -12,7 +12,7 @@ behavior.
 
 Run these commands from the workspace root. Preprocessing comes from
 `sigflw/mgb-vechy` at `6a0a5e207c4ff0211eef2fbf8133a9f8406d010c`. See the
-[vendor record](../../vendor/README.md) and [license](LICENSE). All geospatial I/O, coordinate transforms, geometry,
+[preprocessing license](LICENSE). All geospatial I/O, coordinate transforms, geometry,
 and compression use Rust implementations; no GDAL, GEOS, PROJ, SQLite, or
 native codec development packages are required for the preprocessing library. The integrated CLI also
 builds Chua and needs the [workspace build tools](../../README.md#development).

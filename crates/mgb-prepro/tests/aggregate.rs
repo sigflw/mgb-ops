@@ -48,10 +48,10 @@ fn geometry_union_centroids_and_worker_determinism() -> Result<()> {
             .unwrap()
             .is_finite()
     );
-    assert!(
-        !Dataset::open(&minis.catchments)?
-            .layer(0)?
-            .has_capability(crate::spatial::vector::LayerCaps::OLCFastSpatialFilter)
+    let bytes = std::fs::read(&minis.catchments)?;
+    assert_eq!(
+        flatgeobuf::size_prefixed_root_as_header(&bytes[8..])?.index_node_size(),
+        0
     );
     assert_eq!(
         values(&minis.segments)?

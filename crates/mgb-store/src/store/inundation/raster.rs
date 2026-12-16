@@ -258,8 +258,8 @@ pub fn cache_catchments(
         .field_index("mini_id")
         .ok_or_else(|| schema("missing mini_id field"))?;
     if layer.features.iter().any(|feature| {
-        !matches!(feature.attributes.get(mini), Some(wbvector::FieldValue::Integer(id)) if u32::try_from(*id).is_ok() && *id > 0)
-            || !matches!(feature.geometry, Some(wbvector::Geometry::Polygon { .. } | wbvector::Geometry::MultiPolygon(_)))
+        !matches!(feature.attributes.get(mini), Some(terrio::FieldValue::Integer(id)) if u32::try_from(*id).is_ok() && *id > 0)
+            || !matches!(feature.geometry, Some(terrio::Geometry::Polygon { .. } | terrio::Geometry::MultiPolygon(_)))
     }) {
         return Err(schema("mini_catchments requires polygon features and positive integer MINI IDs"));
     }

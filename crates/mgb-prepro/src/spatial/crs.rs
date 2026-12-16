@@ -13,7 +13,7 @@ impl PartialEq for SpatialRef {
 }
 impl SpatialRef {
     pub fn from_definition(text: &str) -> Result<Self> {
-        let crs = terrio::with_serial(|| terrio::crs::SpatialRef::parse_literal(text))?;
+        let crs = terrio::with_thread_limit(1, || terrio::crs::SpatialRef::parse_literal(text))?;
         ensure!(
             !crs.is_unknown() && !crs.is_geocentric(),
             "CRS must be geographic or projected"
@@ -24,7 +24,7 @@ impl SpatialRef {
         Self::from_definition(text)
     }
     pub fn from_epsg(code: u32) -> Result<Self> {
-        Ok(Self(terrio::with_serial(|| {
+        Ok(Self(terrio::with_thread_limit(1, || {
             terrio::crs::SpatialRef::from_epsg(code)
         })?))
     }
@@ -137,8 +137,9 @@ pub struct CoordTransform {
 }
 impl CoordTransform {
     pub fn new(source: &SpatialRef, target: &SpatialRef) -> Result<Self> {
-        let inner = terrio::with_serial(|| terrio::crs::Transformer::new(&source.0, &target.0))?;
-        let identity = inner.is_identity_2d();
+        let inner =
+            terrio::with_thread_limit(1, || terrio::crs::Transformer::new(&source.0, &target.0))?;
+        let identity = source == target;
         Ok(Self { inner, identity })
     }
     pub fn is_identity(&self) -> bool {

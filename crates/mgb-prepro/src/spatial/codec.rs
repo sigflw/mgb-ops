@@ -1,6 +1,6 @@
 //! Lossless source-coordinate codecs. Topology operates on XY separately.
 use anyhow::{Context, Result};
-use wbvector::{Coord, Geometry, Ring};
+use terrio::vector::{Coord, Geometry, Ring};
 
 pub fn from_wkt(text: &str) -> Result<Geometry> {
     let parsed: wkt::Wkt<f64> = text.parse().map_err(anyhow::Error::msg)?;
@@ -84,6 +84,7 @@ fn visit(g: &Geometry, f: &mut impl FnMut(&Coord)) {
             .flat_map(|r| &r.0)
             .for_each(f),
         Geometry::GeometryCollection(gs) => gs.iter().for_each(|g| visit(g, f)),
+        _ => unreachable!("curved geometries are rejected at intake"),
     }
 }
 
@@ -133,6 +134,7 @@ pub fn size(g: &Geometry) -> usize {
         Geometry::GeometryCollection(geometries) => geometries
             .iter()
             .fold(9usize, |n, g| n.saturating_add(size(g))),
+        _ => unreachable!("curved geometries are rejected at intake"),
     }
 }
 pub fn to_wkb(g: &Geometry) -> Vec<u8> {
@@ -141,90 +143,6 @@ pub fn to_wkb(g: &Geometry) -> Vec<u8> {
     bytes
 }
 
-pub fn process(
-    g: &Geometry,
-    out: &mut impl geozero::GeomProcessor,
-    index: usize,
-) -> geozero::error::Result<()> {
-    fn point(
-        p: &Coord,
-        out: &mut impl geozero::GeomProcessor,
-        i: usize,
-    ) -> geozero::error::Result<()> {
-        if out.multi_dim() {
-            out.coordinate(p.x, p.y, p.z, p.m, None, None, i)
-        } else {
-            out.xy(p.x, p.y, i)
-        }
-    }
-    fn line(
-        ps: &[Coord],
-        out: &mut impl geozero::GeomProcessor,
-        tagged: bool,
-        i: usize,
-        close: bool,
-    ) -> geozero::error::Result<()> {
-        let first = ps.first().filter(|p| close && ps.last() != Some(p));
-        out.linestring_begin(tagged, ps.len() + usize::from(first.is_some()), i)?;
-        for (i, p) in ps.iter().chain(first).enumerate() {
-            point(p, out, i)?;
-        }
-        out.linestring_end(tagged, i)
-    }
-    fn polygon(
-        e: &Ring,
-        h: &[Ring],
-        out: &mut impl geozero::GeomProcessor,
-        tagged: bool,
-        i: usize,
-    ) -> geozero::error::Result<()> {
-        out.polygon_begin(tagged, 1 + h.len(), i)?;
-        for (i, ring) in std::iter::once(e).chain(h).enumerate() {
-            line(&ring.0, out, false, i, true)?;
-        }
-        out.polygon_end(tagged, i)
-    }
-    match g {
-        Geometry::Point(p) => {
-            out.point_begin(index)?;
-            point(p, out, 0)?;
-            out.point_end(index)
-        }
-        Geometry::LineString(ps) => line(ps, out, true, index, false),
-        Geometry::Polygon {
-            exterior,
-            interiors,
-        } => polygon(exterior, interiors, out, true, index),
-        Geometry::MultiPoint(ps) => {
-            out.multipoint_begin(ps.len(), index)?;
-            for (i, p) in ps.iter().enumerate() {
-                point(p, out, i)?;
-            }
-            out.multipoint_end(index)
-        }
-        Geometry::MultiLineString(ls) => {
-            out.multilinestring_begin(ls.len(), index)?;
-            for (i, ps) in ls.iter().enumerate() {
-                line(ps, out, false, i, false)?;
-            }
-            out.multilinestring_end(index)
-        }
-        Geometry::MultiPolygon(ps) => {
-            out.multipolygon_begin(ps.len(), index)?;
-            for (i, (e, h)) in ps.iter().enumerate() {
-                polygon(e, h, out, false, i)?;
-            }
-            out.multipolygon_end(index)
-        }
-        Geometry::GeometryCollection(gs) => {
-            out.geometrycollection_begin(gs.len(), index)?;
-            for (i, g) in gs.iter().enumerate() {
-                process(g, out, i)?;
-            }
-            out.geometrycollection_end(index)
-        }
-    }
-}
 fn header(out: &mut impl Sink, ty: u32, dims: (bool, bool)) {
     out.bytes(&[1]);
     out.bytes(&(ty + 1000 * u32::from(dims.0) + 2000 * u32::from(dims.1)).to_le_bytes());
@@ -298,6 +216,7 @@ fn encode(g: &Geometry, out: &mut impl Sink) {
                 encode(g, out);
             }
         }
+        _ => unreachable!("curved geometries are rejected at intake"),
     }
 }
 

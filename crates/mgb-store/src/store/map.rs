@@ -3,7 +3,7 @@ use std::path::Path;
 
 use terrio::Geometry;
 use terrio::crs::{SpatialRef, Transformer};
-use wbvector::Coord;
+use terrio::vector::Coord;
 
 /// Geographic line and polygon boundaries for a named input layer.
 #[derive(Debug)]
@@ -93,7 +93,7 @@ fn geometry_paths(geometry: Geometry, transform: &Transformer) -> Result<Geometr
             }) {
                 return Err("degenerate polygon ring".into());
             }
-            // wbvector stores ring closure implicitly.
+            // Terrio stores ring closure implicitly.
             points.push(first);
         }
         parts.paths.push(points);
@@ -184,7 +184,7 @@ pub fn read_mini_map_layer(
     let mut grouped: HashMap<i64, GeometryParts> = HashMap::new();
     for feature in layer.features {
         let id = match feature.attributes.get(index) {
-            Some(wbvector::FieldValue::Integer(id)) if *id > 0 => *id,
+            Some(terrio::FieldValue::Integer(id)) if *id > 0 => *id,
             _ => return Err("invalid mini_id".into()),
         };
         if !expected.contains(&id) {
@@ -239,7 +239,7 @@ pub fn write_return_period_geojson(
 ) -> Result<(), String> {
     use std::collections::HashMap;
     use wbvector::{
-        Geometry, Ring,
+        Coord, Geometry, Ring,
         feature::{FieldDef, FieldType, FieldValue, Layer},
     };
     if destination

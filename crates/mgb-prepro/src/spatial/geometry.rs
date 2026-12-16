@@ -21,7 +21,7 @@ pub enum GeometryTypes {
 
 impl Geometry {
     pub fn new_from_wkb(bytes: &[u8]) -> Result<Self> {
-        Ok(Self(to_geo(&wbvector::Geometry::from_wkb(bytes)?)))
+        Ok(Self(to_geo(&super::vector::Geometry::from_wkb(bytes)?.0)))
     }
     pub fn new_from_wkt(text: &str) -> Result<Self> {
         Ok(Self(
@@ -176,11 +176,11 @@ impl Geometry {
     }
 }
 
-pub fn to_geo(g: &wbvector::Geometry) -> geo::Geometry<f64> {
-    use wbvector::Geometry as W;
-    let c = |p: &wbvector::Coord| geo::Coord { x: p.x, y: p.y };
-    let line = |ps: &[wbvector::Coord]| geo::LineString(ps.iter().map(c).collect());
-    let poly = |r: &wbvector::Ring, holes: &[wbvector::Ring]| {
+pub fn to_geo(g: &terrio::vector::Geometry) -> geo::Geometry<f64> {
+    use terrio::vector::Geometry as W;
+    let c = |p: &terrio::vector::Coord| geo::Coord { x: p.x, y: p.y };
+    let line = |ps: &[terrio::vector::Coord]| geo::LineString(ps.iter().map(c).collect());
+    let poly = |r: &terrio::vector::Ring, holes: &[terrio::vector::Ring]| {
         geo::Polygon::new(line(&r.0), holes.iter().map(|h| line(&h.0)).collect())
     };
     match g {
@@ -198,11 +198,12 @@ pub fn to_geo(g: &wbvector::Geometry) -> geo::Geometry<f64> {
         W::GeometryCollection(gs) => geo::Geometry::GeometryCollection(geo::GeometryCollection(
             gs.iter().map(to_geo).collect(),
         )),
+        _ => unreachable!("curved geometries are rejected at intake"),
     }
 }
-pub fn from_geo(g: &geo::Geometry<f64>) -> wbvector::Geometry {
+pub fn from_geo(g: &geo::Geometry<f64>) -> terrio::vector::Geometry {
     use geo::Geometry as G;
-    use wbvector::{Coord, Geometry as W, Ring};
+    use terrio::vector::{Coord, Geometry as W, Ring};
     let c = |p: geo::Coord| Coord::xy(p.x, p.y);
     let line = |l: &geo::LineString| l.0.iter().copied().map(c).collect();
     let poly = |p: &geo::Polygon| {

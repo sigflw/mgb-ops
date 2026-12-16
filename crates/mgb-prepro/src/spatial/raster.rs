@@ -284,7 +284,7 @@ struct State {
     dirty: bool,
     cog: bool,
     block: (usize, usize),
-    decode: Option<terrio::ExecutionContext>,
+    decode: usize,
 }
 #[derive(Clone)]
 pub struct Raster {
@@ -298,7 +298,7 @@ impl Raster {
             "Supported raster inputs are GeoTIFF and COG"
         );
         let text_path = path.to_str().context("Raster path is not UTF-8")?;
-        let reader = terrio::with_serial(|| terrio::open_raster_lazy(text_path))?;
+        let reader = terrio::with_thread_limit(1, || terrio::open_raster_lazy(text_path))?;
         let mut header = reader.header();
         // Preserve source corner coordinates without a ymin/height round trip.
         header.affine = Some(reader.geo_transform());
@@ -319,17 +319,13 @@ impl Raster {
                 dirty: false,
                 cog,
                 block,
-                decode: None,
+                decode: 1,
             })),
         })
     }
     pub(super) fn set_decode_threads(&self, threads: usize) -> Result<()> {
         ensure!(threads > 0, "Decode thread count must be positive");
-        self.state.lock().unwrap().decode = if threads == 1 {
-            None
-        } else {
-            Some(terrio::ExecutionContext::new(threads)?)
-        };
+        self.state.lock().unwrap().decode = threads;
         Ok(())
     }
     pub fn create<T: GdalType>(
@@ -413,7 +409,7 @@ impl Raster {
                 } else {
                     (width, 1)
                 },
-                decode: None,
+                decode: 1,
             })),
         })
     }
@@ -562,16 +558,6 @@ impl Raster {
         opts: &RasterCreationOptions,
         workers: usize,
     ) -> Result<()> {
-        let context = terrio::ExecutionContext::new(workers)?;
-        self.encode_in(path, cog, opts, &context)
-    }
-    pub fn encode_in(
-        &self,
-        path: &Path,
-        cog: bool,
-        opts: &RasterCreationOptions,
-        context: &terrio::ExecutionContext,
-    ) -> Result<()> {
         let (header, has_mask, block) = {
             let s = self.state.lock().unwrap();
             (
@@ -617,7 +603,7 @@ impl Raster {
             overview_resampling: opts.value("OVERVIEW_RESAMPLING").map(str::to_owned),
             ..Default::default()
         };
-        context.run(|| -> Result<()> {
+        terrio::with_thread_limit(workers, || -> Result<()> {
             let mut writer = terrio::GeoTiffWriter::create(
                 path.to_str().context("Output path is not UTF-8")?,
                 &header,
@@ -700,12 +686,6 @@ impl Raster {
             writer.finish()?;
             Ok(())
         })
-    }
-}
-fn decode<R>(context: &Option<terrio::ExecutionContext>, operation: impl FnOnce() -> R) -> R {
-    match context {
-        Some(context) => context.run(operation),
-        None => terrio::with_serial(operation),
     }
 }
 
@@ -866,7 +846,7 @@ impl RasterBand {
             "Raster window outside grid"
         );
         let mut s = self.raster.state.lock().unwrap();
-        let context = s.decode.clone();
+        let threads = s.decode;
         #[cfg(target_endian = "little")]
         if !self.mask
             && T::TYPE.terrio() == s.header.raster.data_type
@@ -900,37 +880,10 @@ impl RasterBand {
                 return Ok(Buffer::new(output, T::from_data(RasterData::U8(bytes))));
             } else if let Backing::Lazy(l) = &mut s.backing {
                 let w = terrio::Window::new(x, y, size.0, size.1);
-                let mask = decode(&context, || l.read_mask(w, self.overview))?;
-                if let Some(mask) = mask {
-                    return Ok(Buffer::new(output, T::from_data(RasterData::U8(mask))));
-                } else if let Some(nodata) = l.band_nodata(self.index) {
-                    let values = decode(&context, || {
-                        l.read_geotiff_samples(
-                            w,
-                            &terrio::WindowOptions {
-                                bands: vec![self.index],
-                                overview: self.overview,
-                            },
-                        )
-                    })?;
-                    let integer = l.band_integer_nodata(self.index, self.overview);
-                    let mask = terrio::stored_nodata_mask(&values, nodata, integer)
-                        .unwrap_or_else(|| vec![255; values.len()]);
-                    return Ok(Buffer::new(output, T::from_data(RasterData::U8(mask))));
-                } else if let Some(alpha) = l.alpha_band().filter(|&band| band != self.index) {
-                    let values = decode(&context, || {
-                        l.read_geotiff_samples(
-                            w,
-                            &terrio::WindowOptions {
-                                bands: vec![alpha],
-                                overview: self.overview,
-                            },
-                        )
-                    })?;
-                    out.extend((0..values.len()).map(|i| T::from_f64(values.get_f64(i))));
-                } else {
-                    out.resize(size.0 * size.1, T::from_f64(255.));
-                }
+                let mask = terrio::with_thread_limit(threads, || {
+                    l.read_band_mask(self.index, w, self.overview)
+                })?;
+                return Ok(Buffer::new(output, T::from_data(RasterData::U8(mask))));
             } else {
                 out.resize(size.0 * size.1, T::from_f64(255.));
             }
@@ -938,17 +891,13 @@ impl RasterBand {
             let dtype = s.header.raster.data_type;
             match &mut s.backing {
                 Backing::Lazy(l) => {
-                    let values = decode(&context, || {
+                    let values = terrio::with_thread_limit(threads, || {
                         let window = terrio::Window::new(x, y, size.0, size.1);
                         let options = terrio::WindowOptions {
                             bands: vec![self.index],
                             overview: self.overview,
                         };
-                        if T::TYPE == GdalDataType::Float64 {
-                            l.read_geotiff_samples_f64(window, &options)
-                        } else {
-                            l.read_geotiff_samples(window, &options)
-                        }
+                        l.read_geotiff_samples(window, &options)
                     })?;
                     return Ok(Buffer::new(output, T::from_data(values)));
                 }
@@ -1181,27 +1130,51 @@ pub fn rasterize(
 ) -> Result<()> {
     let options = options.unwrap_or_default();
     let (width, height) = ds.raster_size();
-    let mut layer = wbvector::Layer::new("burn");
-    layer
-        .schema
-        .add_field(wbvector::FieldDef::new("burn", wbvector::FieldType::Float));
-    for (i, (g, v)) in geometries.iter().zip(labels).enumerate() {
-        layer.features.push(wbvector::Feature {
+    let data = burn_tile(
+        geometries.iter(),
+        labels,
+        ds.geo_transform()?,
+        (width, height),
+        DataType::F64,
+        options,
+    )?;
+    ds.rasterband(1)?.write(
+        (0, 0),
+        (width, height),
+        &mut Buffer::new((width, height), data.to_f64_vec()),
+    )?;
+    Ok(())
+}
+fn burn_tile<'a>(
+    geometries: impl Iterator<Item = &'a Geometry>,
+    labels: &[f64],
+    transform: [f64; 6],
+    (width, height): (usize, usize),
+    dtype: DataType,
+    options: RasterizeOptions,
+) -> Result<RasterData> {
+    let mut layer = terrio::vector::Layer::new("burn");
+    layer.schema.add_field(terrio::vector::FieldDef::new(
+        "burn",
+        terrio::vector::FieldType::Float,
+    ));
+    for (i, (g, v)) in geometries.zip(labels).enumerate() {
+        layer.features.push(terrio::vector::Feature {
             fid: i as u64,
             geometry: Some(g.0.clone()),
-            attributes: vec![wbvector::FieldValue::Float(*v)],
+            attributes: vec![terrio::vector::FieldValue::Float(*v)],
         });
     }
     let opts = terrio::ops::rasterize::RasterizeOptions {
         attribute: Some("burn".into()),
         grid: Some(terrio::ops::rasterize::Grid {
-            geo_transform: ds.geo_transform()?,
+            geo_transform: transform,
             cols: width,
             rows: height,
             crs: terrio::crs::SpatialRef::default(),
         }),
         assign_srs: Some(terrio::crs::SpatialRef::default()),
-        data_type: Some(DataType::F64),
+        data_type: Some(dtype),
         init: vec![0.],
         all_touched: options.all_touched,
         merge: match options.merge_algorithm {
@@ -1210,13 +1183,9 @@ pub fn rasterize(
         },
         ..Default::default()
     };
-    let burned = terrio::with_serial(|| terrio::ops::rasterize::rasterize(&[layer], &opts))?;
-    ds.rasterband(1)?.write(
-        (0, 0),
-        (width, height),
-        &mut Buffer::new((width, height), burned.raster.data.to_f64_vec()),
-    )?;
-    Ok(())
+    let burned =
+        terrio::with_thread_limit(1, || terrio::ops::rasterize::rasterize(&[layer], &opts))?;
+    Ok(burned.raster.data)
 }
 impl RasterCreationOptions {
     pub(super) fn workers(&self) -> usize {
@@ -1311,22 +1280,20 @@ pub fn burn_geometries<T: GdalType>(
         geometries.len() == labels.len(),
         "Burn geometry/value count differs"
     );
-    let data = terrio::with_serial(|| {
-        terrio::ops::rasterize::burn_borrowed(
-            geometries
-                .iter()
-                .zip(labels)
-                .map(|(g, &value)| (&g.0, value)),
-            transform,
-            (width, height),
-            T::TYPE.terrio(),
-            touched,
-            if add {
-                terrio::ops::rasterize::MergeAlg::Add
+    let data = burn_tile(
+        geometries.iter().copied(),
+        labels,
+        transform,
+        (width, height),
+        T::TYPE.terrio(),
+        RasterizeOptions {
+            all_touched: touched,
+            merge_algorithm: if add {
+                MergeAlgorithm::Add
             } else {
-                terrio::ops::rasterize::MergeAlg::Replace
+                MergeAlgorithm::Replace
             },
-        )
-    })?;
+        },
+    )?;
     Ok(T::from_data(data))
 }

@@ -4,15 +4,21 @@ use super::{
     geometry::to_geo,
 };
 use anyhow::{Context, Result, bail, ensure};
-use flatgeobuf::{ColumnType, GeometryType as FgbType};
 use std::{
-    fs::File,
-    io::{BufReader, BufWriter, Read, Seek, SeekFrom},
     marker::PhantomData,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
-use wbvector::Geometry as WGeometry;
+use terrio::vector::Geometry as WGeometry;
+use terrio::{
+    stream::{FeatureWriter, FlatGeobufIndex, FlatGeobufWriteOptions},
+    vector::{
+        cursor::{FeatureCursor, FeatureLocator, GeometryRead},
+        schema::{
+            DeclaredCrs, DeclaredField, DeclaredGeometry, DeclaredSchema, Dimension, FieldKind,
+        },
+    },
+};
 
 #[allow(non_snake_case, non_upper_case_globals)]
 pub mod OGRFieldType {
@@ -146,7 +152,9 @@ pub struct Envelope {
 }
 impl Geometry {
     pub fn from_wkb(bytes: &[u8]) -> Result<Self> {
-        Ok(Self(WGeometry::from_wkb(bytes)?))
+        let geometry = WGeometry::from_wkb(bytes)?;
+        ensure!(!geometry.is_curved(), "Unsupported curved geometry");
+        Ok(Self(geometry))
     }
     pub fn from_wkt(text: &str) -> Result<Self> {
         Ok(Self(super::codec::from_wkt(text)?))
@@ -161,7 +169,10 @@ impl Geometry {
         self.0.is_empty()
     }
     pub fn envelope(&self) -> Envelope {
-        let b = self.0.bbox().unwrap_or(wbvector::BBox::new(0., 0., 0., 0.));
+        let b = self
+            .0
+            .bbox()
+            .unwrap_or(terrio::vector::BBox::new(0., 0., 0., 0.));
         Envelope {
             MinX: b.min_x,
             MinY: b.min_y,
@@ -238,7 +249,7 @@ impl Geometry {
     }
 }
 fn transform_geometry(g: &mut WGeometry, t: &CoordTransform) -> Result<()> {
-    let coords = |cs: &mut [wbvector::Coord]| -> Result<()> {
+    let coords = |cs: &mut [terrio::vector::Coord]| -> Result<()> {
         for p in cs {
             let mut x = [p.x];
             let mut y = [p.y];
@@ -278,6 +289,7 @@ fn transform_geometry(g: &mut WGeometry, t: &CoordTransform) -> Result<()> {
                 transform_geometry(g, t)?;
             }
         }
+        _ => bail!("Unsupported curved geometry"),
     }
     Ok(())
 }
@@ -381,7 +393,6 @@ impl Feature<'_> {
 #[derive(Clone, Copy)]
 pub enum LayerCaps {
     OLCRandomRead,
-    OLCFastSpatialFilter,
 }
 #[derive(Default)]
 pub struct LayerOptions<'a> {
@@ -390,24 +401,13 @@ pub struct LayerOptions<'a> {
     pub ty: u32,
     pub options: Option<&'a [&'a str]>,
 }
-struct FileSource {
-    file: File,
-    offsets: Vec<u64>,
-    header: Vec<u8>,
-}
-enum Source {
-    Fgb(FileSource),
-    Gpkg {
-        reader: Box<terrio::stream::GpkgRandomReader>,
-        locators: Vec<terrio::stream::GpkgLocator>,
-    },
+struct Source {
+    reader: FeatureCursor,
+    locators: Vec<FeatureLocator>,
 }
 impl Source {
     fn len(&self) -> usize {
-        match self {
-            Self::Fgb(s) => s.offsets.len(),
-            Self::Gpkg { locators, .. } => locators.len(),
-        }
+        self.locators.len()
     }
 }
 struct LayerState {
@@ -417,7 +417,7 @@ struct LayerState {
     indexed: bool,
     path: PathBuf,
     source: Option<Source>,
-    writer: Option<flatgeobuf::FgbWriter<'static>>,
+    writer: Option<FeatureWriter>,
     finished: bool,
     rows: Vec<Feature<'static>>,
 }
@@ -426,47 +426,27 @@ impl LayerState {
         let Some(source) = &mut self.source else {
             return self.rows.get(i).cloned().context("Feature missing");
         };
-        if let Source::Gpkg { reader, locators } = source {
-            let loc = *locators.get(i).context("Feature missing")?;
-            let f = terrio::with_serial(|| reader.feature(loc, !ignore_geometry))?
-                .context("Feature missing")?;
-            return Ok(wb_feature(f, &self.schema, i as u64, ignore_geometry));
-        }
-        let Source::Fgb(source) = source else {
-            unreachable!()
-        };
-        let offset = *source.offsets.get(i).context("Feature missing")?;
-        source.file.seek(SeekFrom::Start(offset))?;
-        let mut size = [0; 4];
-        source.file.read_exact(&mut size)?;
-        let size = u32::from_le_bytes(size) as usize;
-        let mut bytes = vec![0; size + 4];
-        bytes[..4].copy_from_slice(&(size as u32).to_le_bytes());
-        source.file.read_exact(&mut bytes[4..])?;
-        let f = flatgeobuf::size_prefixed_root_as_feature(&bytes)?;
-        let header = flatgeobuf::size_prefixed_root_as_header(&source.header)?;
-        let values = read_properties(
-            f.properties().map(|p| p.bytes()).unwrap_or(&[]),
-            header.columns(),
-            &self.schema,
-        )?;
-        let geometry = if ignore_geometry {
-            None
+        let loc = source.locators.get(i).context("Feature missing")?;
+        let mode = if ignore_geometry {
+            GeometryRead::Omit
         } else {
-            f.geometry()
-                .map(|g| decode_geometry(g, header.geometry_type()))
-                .transpose()?
-                .map(Geometry)
+            GeometryRead::Decode
         };
-        Ok(Feature {
-            fid: Some(i as u64),
-            values,
-            geometry,
-            error: None,
-            _owner: PhantomData,
-        })
+        let f = terrio::with_thread_limit(1, || source.reader.reread(loc, mode))?;
+        ensure!(
+            !f.geometry.as_ref().is_some_and(WGeometry::is_curved),
+            "Unsupported curved geometry"
+        );
+        from_located(f, &self.schema, i as u64)
     }
     fn append(&mut self, feature: &Feature<'_>) -> Result<()> {
+        ensure!(
+            !feature
+                .values
+                .iter()
+                .any(|v| matches!(v, Some(FieldValue::RealList(_)))),
+            "List fields cannot be serialized"
+        );
         ensure!(self.source.is_none(), "Vector is read only");
         self.finished = false;
         if self.path.as_os_str().is_empty()
@@ -485,70 +465,58 @@ impl LayerState {
             return Ok(());
         }
         self.init_writer()?;
-        self.writer.as_mut().unwrap().add_feature(Record {
-            feature,
-            schema: &self.schema,
-        })?;
+        let row = feature.native(0, &self.schema);
+        self.writer.as_mut().unwrap().write_features(&[row])?;
         Ok(())
     }
     fn init_writer(&mut self) -> Result<()> {
-        if self.writer.is_none() {
-            let wkt = self.crs.as_ref().map(SpatialRef::to_wkt).transpose()?;
-            let code = self
-                .crs
-                .as_ref()
-                .and_then(|s| s.0.authority())
-                .map_or(0, |(_, c)| c as i32);
-            let mut writer = flatgeobuf::FgbWriter::create_with_options_in(
-                &self.name,
-                FgbType((self.schema.ty % 1000) as u8),
-                flatgeobuf::FgbWriterOptions {
-                    write_index: self.indexed,
-                    has_z: matches!(self.schema.ty / 1000, 1 | 3),
-                    has_m: matches!(self.schema.ty / 1000, 2 | 3),
-                    promote_to_multi: false,
-                    detect_type: false,
-                    crs: flatgeobuf::FgbCrs {
-                        code,
-                        wkt: wkt.as_deref(),
-                        ..Default::default()
-                    },
-                    ..Default::default()
-                },
-                Some(
-                    self.path
-                        .parent()
-                        .filter(|p| !p.as_os_str().is_empty())
-                        .unwrap_or(Path::new(".")),
-                ),
-            )?;
-            for f in &self.schema.fields {
-                let ty = if f.subtype == 1 {
-                    ColumnType::Bool
-                } else if f.subtype == 2 {
-                    ColumnType::Short
-                } else if f.subtype == 3 {
-                    ColumnType::Float
-                } else if f.subtype == 4 {
-                    ColumnType::Json
-                } else {
-                    match f.ty {
-                        0 => ColumnType::Int,
-                        12 => ColumnType::Long,
-                        2 => ColumnType::Double,
-                        8 => ColumnType::Binary,
-                        9..=11 => ColumnType::DateTime,
-                        _ => ColumnType::String,
-                    }
-                };
-                writer.add_column(&f.name, ty, |_, col| {
-                    col.width = f.width;
-                    col.precision = f.precision;
-                    col.nullable = f.nullable;
-                });
-            }
-            self.writer = Some(writer);
+        if self.writer.is_some() {
+            return Ok(());
         }
+        let crs = self
+            .crs
+            .as_ref()
+            .map(|s| -> Result<_> {
+                Ok(DeclaredCrs {
+                    wkt: Some(s.to_wkt()?),
+                    code: s.0.authority().map(|(_, code)| i64::from(code)),
+                    ..Default::default()
+                })
+            })
+            .transpose()?;
+        let dim = |flag| {
+            if (self.schema.ty / 1000) & flag != 0 {
+                Dimension::Required
+            } else {
+                Dimension::Absent
+            }
+        };
+        let schema = DeclaredSchema {
+            name: Some(self.name.clone()),
+            crs,
+            fields: self.schema.fields.iter().map(FieldDefn::native).collect(),
+            geometry: Some(DeclaredGeometry {
+                kind: (!self.schema.ty.is_multiple_of(1000))
+                    .then(|| native_geometry_type(self.schema.ty)),
+                z: dim(1u32),
+                m: dim(2u32),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let options = FlatGeobufWriteOptions {
+            index: if self.indexed {
+                FlatGeobufIndex::Required
+            } else {
+                FlatGeobufIndex::Disabled
+            },
+            ..Default::default()
+        };
+        self.writer = Some(FeatureWriter::create_flatgeobuf(
+            self.path.to_str().context("Invalid vector path")?,
+            &schema,
+            &options,
+        )?);
         Ok(())
     }
     fn finish(&mut self) -> Result<()> {
@@ -560,57 +528,83 @@ impl LayerState {
         }
         self.init_writer()?;
         if let Some(writer) = self.writer.take() {
-            writer.write(BufWriter::new(File::create(&self.path)?))?;
+            writer.finish()?;
         }
         self.finished = true;
         Ok(())
     }
 }
-struct Record<'a, 'b> {
-    feature: &'a Feature<'b>,
-    schema: &'a Defn,
+impl FieldDefn {
+    fn native(&self) -> DeclaredField {
+        use FieldKind as K;
+        let kind = match (self.ty, self.subtype) {
+            (_, 1) => K::Boolean,
+            (_, 2) => K::Int16,
+            (_, 3) => K::Float32,
+            (_, 4) => K::Json,
+            (0, _) => K::Int32,
+            (12, _) => K::Int64,
+            (2, _) => K::Float64,
+            (8, _) => K::Binary,
+            (9..=11, _) => K::DateTime,
+            _ => K::Text,
+        };
+        let mut f = DeclaredField::new(&self.name, kind);
+        f.width = (self.width >= 0).then_some(self.width);
+        f.precision = (self.precision >= 0).then_some(self.precision);
+        f.nullable = self.nullable;
+        f
+    }
+    fn from_native(f: &DeclaredField) -> Result<Self> {
+        use FieldKind as K;
+        let (ty, subtype) = match f.kind {
+            K::Boolean => (0, 1),
+            K::Int16 => (0, 2),
+            K::Int8 | K::UInt8 | K::UInt16 | K::Int32 => (0, 0),
+            K::Int64 | K::UInt32 | K::UInt64 => (12, 0),
+            K::Float32 => (2, 3),
+            K::Float64 => (2, 0),
+            K::Json => (4, 4),
+            K::Text => (4, 0),
+            K::Date => (9, 0),
+            K::DateTime => (11, 0),
+            K::Binary => (8, 0),
+            _ => bail!("Unsupported attribute type for {}", f.name),
+        };
+        Ok(Self {
+            name: f.name.clone(),
+            ty,
+            subtype,
+            width: f.width.unwrap_or(-1),
+            precision: f.precision.unwrap_or(-1),
+            nullable: f.nullable,
+        })
+    }
 }
-impl geozero::GeozeroDatasource for Record<'_, '_> {
-    fn process<P: geozero::FeatureProcessor>(&mut self, p: &mut P) -> geozero::error::Result<()> {
-        p.feature_begin(0)?;
-        p.properties_begin()?;
-        for (i, v) in self.feature.values.iter().enumerate() {
-            if let Some(v) = v {
-                let cv = match v {
-                    FieldValue::Integer(v) if self.schema.fields[i].subtype == 1 => {
-                        geozero::ColumnValue::Bool(*v != 0)
-                    }
-                    FieldValue::Integer(v) if self.schema.fields[i].subtype == 2 => {
-                        geozero::ColumnValue::Short(*v as i16)
-                    }
-                    FieldValue::Integer(v) => geozero::ColumnValue::Int(*v),
-                    FieldValue::Integer64(v) => geozero::ColumnValue::Long(*v),
-                    FieldValue::Real(v) if self.schema.fields[i].subtype == 3 => {
-                        geozero::ColumnValue::Float(*v as f32)
-                    }
-                    FieldValue::Real(v) => geozero::ColumnValue::Double(*v),
-                    FieldValue::Text(v) if self.schema.fields[i].subtype == 4 => {
-                        geozero::ColumnValue::Json(v)
-                    }
-                    FieldValue::Text(v) => geozero::ColumnValue::String(v),
-                    FieldValue::Temporal(v) => geozero::ColumnValue::DateTime(v),
-                    FieldValue::Binary(v) => geozero::ColumnValue::Binary(v),
-                    _ => {
-                        return Err(geozero::error::GeozeroError::Property(
-                            "Unsupported property".into(),
-                        ));
-                    }
-                };
-                p.property(i, &self.schema.fields[i].name, &cv)?;
-            }
+impl Feature<'_> {
+    fn native(&self, fid: u64, schema: &Defn) -> terrio::Feature {
+        use terrio::FieldValue as V;
+        let attributes = self
+            .values
+            .iter()
+            .zip(&schema.fields)
+            .map(|(v, f)| match v {
+                Some(FieldValue::Integer(n)) if f.subtype == 1 => V::Boolean(*n != 0),
+                Some(FieldValue::Integer(n)) => V::Integer(i64::from(*n)),
+                Some(FieldValue::Integer64(n)) => V::Integer(*n),
+                Some(FieldValue::Real(n)) => V::Float(*n),
+                Some(FieldValue::Text(v)) => V::Text(v.clone()),
+                Some(FieldValue::Temporal(v)) => V::DateTime(v.clone()),
+                Some(FieldValue::RealList(_)) => unreachable!("validated on append"),
+                Some(FieldValue::Binary(v)) => V::Blob(v.clone()),
+                None => V::Null,
+            })
+            .collect();
+        terrio::Feature {
+            fid,
+            attributes,
+            geometry: self.geometry.as_ref().map(|g| g.0.clone()),
         }
-        p.properties_end()?;
-        if let Some(g) = &self.feature.geometry {
-            p.geometry_begin()?;
-            super::codec::process(&g.0, p, 0)?;
-            p.geometry_end()?;
-        }
-        p.feature_end(0)
     }
 }
 #[derive(Clone)]
@@ -637,7 +631,6 @@ impl Layer<'_> {
     pub fn has_capability(&self, cap: LayerCaps) -> bool {
         match cap {
             LayerCaps::OLCRandomRead => true,
-            LayerCaps::OLCFastSpatialFilter => self.state.lock().unwrap().indexed,
         }
     }
     pub fn feature(&self, fid: u64) -> Option<Feature<'static>> {
@@ -725,148 +718,68 @@ impl VectorDataset {
                 .is_some_and(|s| s.eq_ignore_ascii_case("fgb") || s.eq_ignore_ascii_case("gpkg")),
             "Supported vector formats are FlatGeobuf and GeoPackage"
         );
-        if path
+        let gpkg = path
             .extension()
-            .is_some_and(|s| s.eq_ignore_ascii_case("gpkg"))
-        {
-            return Self::open_gpkg(path);
-        }
-        let mut reader = BufReader::new(File::open(path)?);
-        let mut magic = [0; 8];
-        reader.read_exact(&mut magic)?;
-        ensure!(&magic[..7] == b"fgb\x03fgb", "Invalid FlatGeobuf signature");
-        let mut n = [0; 4];
-        reader.read_exact(&mut n)?;
-        let len = u32::from_le_bytes(n) as usize;
-        ensure!(len <= 16 * 1024 * 1024, "Oversized FlatGeobuf header");
-        let mut header = vec![0; len + 4];
-        header[..4].copy_from_slice(&n);
-        reader.read_exact(&mut header[4..])?;
-        let h = flatgeobuf::size_prefixed_root_as_header(&header)?;
-        let mut schema = Defn {
-            fields: vec![],
-            ty: h.geometry_type().0 as u32,
+            .is_some_and(|s| s.eq_ignore_ascii_case("gpkg"));
+        let layers = if gpkg {
+            terrio::list_layers(path.to_str().context("Invalid GeoPackage path")?)?
+                .into_iter()
+                .map(Some)
+                .collect()
+        } else {
+            vec![None]
         };
-        if h.has_z() {
-            schema.ty += 1000;
-        }
-        if h.has_m() {
-            schema.ty += 2000;
-        }
-        if let Some(cols) = h.columns() {
-            for c in cols {
-                let (ty, subtype) = match c.type_() {
-                    ColumnType::Bool => (0, 1),
-                    ColumnType::Byte | ColumnType::UByte | ColumnType::UShort | ColumnType::Int => {
-                        (0, 0)
+        let mut states = Vec::new();
+        for layer in layers {
+            let mut reader = FeatureCursor::open(path, layer.as_deref(), Default::default())?;
+            let header = reader.schema();
+            let name = header.name.clone().or(layer).unwrap_or_default();
+            let geometry = header
+                .geometry
+                .as_ref()
+                .context("Expected a spatial layer")?;
+            let mut ty = geometry.kind.map_or(0, |kind| kind.wkb_type());
+            ensure!(ty <= 7, "Unsupported curved geometry in {name}");
+            if geometry.z != Dimension::Absent {
+                ty += 1000;
+            }
+            if geometry.m != Dimension::Absent {
+                ty += 2000;
+            }
+            let fields = header
+                .fields
+                .iter()
+                .map(FieldDefn::from_native)
+                .collect::<Result<_>>()?;
+            let crs = header
+                .crs
+                .as_ref()
+                .map(|c| {
+                    if let Some(wkt) = c.wkt.as_deref().filter(|s| !s.is_empty()) {
+                        SpatialRef::from_wkt(wkt)
+                    } else {
+                        SpatialRef::from_epsg(c.code.context("Missing CRS definition")?.try_into()?)
                     }
-                    ColumnType::Short => (0, 2),
-                    ColumnType::UInt | ColumnType::Long | ColumnType::ULong => (12, 0),
-                    ColumnType::Float => (2, 3),
-                    ColumnType::Double => (2, 0),
-                    ColumnType::Json => (4, 4),
-                    ColumnType::Binary => (8, 0),
-                    ColumnType::DateTime => (11, 0),
-                    _ => (4, 0),
-                };
-                schema.fields.push(FieldDefn {
-                    name: c.name().into(),
-                    ty,
-                    subtype,
-                    width: c.width(),
-                    precision: c.precision(),
-                    nullable: c.nullable(),
-                });
+                })
+                .transpose()?;
+            let mut locators = Vec::new();
+            while let Some(batch) = reader.read_batch(1024, GeometryRead::Omit)? {
+                locators.extend(batch.features.into_iter().map(|f| f.locator));
             }
+            states.push(Arc::new(Mutex::new(LayerState {
+                schema: Defn { fields, ty },
+                crs,
+                name,
+                indexed: false,
+                path: path.into(),
+                source: Some(Source { reader, locators }),
+                writer: None,
+                finished: true,
+                rows: vec![],
+            })));
         }
-        let crs = h
-            .crs()
-            .map(|c| {
-                if let Some(wkt) = c.wkt().filter(|s| !s.is_empty()) {
-                    SpatialRef::from_wkt(wkt)
-                } else {
-                    SpatialRef::from_epsg(c.code() as u32)
-                }
-            })
-            .transpose()?;
-        let name = h.name().unwrap_or("").to_owned();
-        let indexed = h.index_node_size() > 0;
-        let count = usize::try_from(h.features_count()).context("FlatGeobuf count overflow")?;
-        let end = reader.get_ref().metadata()?.len();
-        ensure!(
-            h.index_node_size() != 1,
-            "Invalid FlatGeobuf index node size"
-        );
-        ensure!(count as u64 <= end / 4, "Invalid FlatGeobuf feature count");
-        let index_size = if indexed && count > 0 {
-            flatgeobuf::packed_r_tree::PackedRTree::index_size(count, h.index_node_size())
-        } else {
-            0
-        };
-        let feature_start = 12 + len as u64 + index_size as u64;
-        ensure!(feature_start <= end, "Truncated FlatGeobuf index");
-        let mut offsets = Vec::with_capacity(count);
-        if indexed && count > 0 {
-            // Leaf offsets address physical records; read the packed index sequentially.
-            let leaves = count.checked_mul(40).context("FlatGeobuf index overflow")?;
-            reader.seek(SeekFrom::Start(
-                feature_start
-                    .checked_sub(leaves as u64)
-                    .context("Invalid index size")?,
-            ))?;
-            let mut node = [0; 40];
-            for _ in 0..count {
-                reader.read_exact(&mut node)?;
-                let relative = u64::from_le_bytes(node[32..].try_into()?);
-                offsets.push(
-                    feature_start
-                        .checked_add(relative)
-                        .context("Feature offset overflow")?,
-                );
-            }
-            offsets.sort_unstable();
-            ensure!(
-                offsets.first() == Some(&feature_start)
-                    && offsets.last().is_none_or(|&p| p < end)
-                    && offsets.windows(2).all(|p| p[0] < p[1]),
-                "Invalid FlatGeobuf leaf offsets"
-            );
-        } else {
-            reader.seek(SeekFrom::Start(feature_start))?;
-            let mut position = feature_start;
-            while position < end {
-                offsets.push(position);
-                reader.read_exact(&mut n)?;
-                let size = u32::from_le_bytes(n) as u64;
-                position = position
-                    .checked_add(4)
-                    .and_then(|p| p.checked_add(size))
-                    .context("Feature size overflow")?;
-                ensure!(position <= end, "Truncated FlatGeobuf feature");
-                reader.seek(SeekFrom::Current(size as i64))?;
-            }
-        }
-        ensure!(
-            count == 0 || count == offsets.len(),
-            "FlatGeobuf feature count mismatch"
-        );
-        let state = LayerState {
-            schema,
-            crs,
-            name,
-            indexed,
-            path: path.into(),
-            source: Some(Source::Fgb(FileSource {
-                file: reader.into_inner(),
-                offsets,
-                header,
-            })),
-            writer: None,
-            finished: true,
-            rows: vec![],
-        };
         Ok(Self {
-            layers: Arc::new(Mutex::new(vec![Arc::new(Mutex::new(state))])),
+            layers: Arc::new(Mutex::new(states)),
             path: path.into(),
         })
     }
@@ -946,77 +859,6 @@ impl VectorDataset {
         }
         Ok(())
     }
-    fn open_gpkg(path: &Path) -> Result<Self> {
-        let name = path.to_str().context("GeoPackage path is not UTF-8")?;
-        let names = terrio::with_serial(|| terrio::stream::GpkgRandomReader::layer_names(name))?;
-        let mut states = Vec::new();
-        for layer_name in names {
-            let reader =
-                terrio::with_serial(|| terrio::stream::GpkgRandomReader::open(name, &layer_name))?;
-            let header = reader.layer();
-            let mut fields = Vec::new();
-            for (i, f) in header.schema.fields().iter().enumerate() {
-                use terrio::ops::vector_schema::{OgrFieldSubType as S, OgrFieldType as T};
-                let ty = reader.ogr_type(i);
-                fields.push(FieldDefn {
-                    name: f.name.clone(),
-                    ty: match ty.field_type {
-                        T::Integer => 0,
-                        T::Integer64 => 12,
-                        T::Real => 2,
-                        T::Binary => 8,
-                        T::Date => 9,
-                        T::Time => 10,
-                        T::DateTime => 11,
-                        _ => 4,
-                    },
-                    subtype: match ty.subtype {
-                        S::Boolean => 1,
-                        S::Int16 => 2,
-                        S::Float32 => 3,
-                        S::Json => 4,
-                        _ => 0,
-                    },
-                    width: if ty.field_type == T::Integer64 && f.width == 18 {
-                        0
-                    } else {
-                        f.width as i32
-                    },
-                    precision: f.precision as i32,
-                    nullable: f.nullable,
-                });
-            }
-            let schema = Defn {
-                fields,
-                ty: reader.geometry_type(),
-            };
-            let reference = terrio::with_serial(|| terrio::crs::SpatialRef::from_layer(header));
-            let crs = (!reference.is_unknown()).then_some(SpatialRef(reference));
-            let mut cursor = reader.cursor();
-            let mut locators = Vec::new();
-            while let Some((loc, _)) = terrio::with_serial(|| reader.next(&mut cursor, false))? {
-                locators.push(loc);
-            }
-            states.push(Arc::new(Mutex::new(LayerState {
-                schema,
-                crs,
-                name: layer_name,
-                indexed: false,
-                path: path.into(),
-                source: Some(Source::Gpkg {
-                    reader: Box::new(reader),
-                    locators,
-                }),
-                writer: None,
-                finished: true,
-                rows: vec![],
-            })));
-        }
-        Ok(Self {
-            layers: Arc::new(Mutex::new(states)),
-            path: path.into(),
-        })
-    }
     fn write_gpkg(&self) -> Result<()> {
         let states = self.layers.lock().unwrap();
         if states.iter().all(|s| {
@@ -1028,8 +870,8 @@ impl VectorDataset {
         let mut layers = Vec::new();
         for state in states.iter() {
             let state = state.lock().unwrap();
-            let mut layer = wbvector::Layer::new(&state.name);
-            layer.geom_type = Some(wb_geom_type(state.schema.ty));
+            let mut layer = terrio::vector::Layer::new(&state.name);
+            layer.geom_type = Some(native_geometry_type(state.schema.ty));
             if let Some(crs) = &state.crs {
                 layer.set_crs_wkt(Some(crs.to_wkt()?));
             }
@@ -1060,31 +902,11 @@ impl VectorDataset {
                 layer.schema.add_field(field);
             }
             for (i, f) in state.rows.iter().enumerate() {
-                layer.features.push(wbvector::Feature {
-                    fid: i as u64 + 1,
-                    geometry: f.geometry.as_ref().map(|g| g.0.clone()),
-                    attributes: f
-                        .values
-                        .iter()
-                        .map(|v| match v {
-                            Some(FieldValue::Integer(v)) => {
-                                wbvector::FieldValue::Integer(*v as i64)
-                            }
-                            Some(FieldValue::Integer64(v)) => wbvector::FieldValue::Integer(*v),
-                            Some(FieldValue::Real(v)) => wbvector::FieldValue::Float(*v),
-                            Some(FieldValue::Text(v)) => wbvector::FieldValue::Text(v.clone()),
-                            Some(FieldValue::Temporal(v)) => {
-                                wbvector::FieldValue::DateTime(v.clone())
-                            }
-                            Some(FieldValue::Binary(v)) => wbvector::FieldValue::Blob(v.clone()),
-                            _ => wbvector::FieldValue::Null,
-                        })
-                        .collect(),
-                });
+                layer.features.push(f.native(i as u64 + 1, &state.schema));
             }
             layers.push(layer);
         }
-        terrio::with_serial(|| {
+        terrio::with_thread_limit(1, || {
             terrio::write_vector(&layers, self.path.to_str().unwrap(), &Default::default())
         })?;
         for s in states.iter() {
@@ -1093,167 +915,8 @@ impl VectorDataset {
         Ok(())
     }
 }
-fn read_properties(
-    bytes: &[u8],
-    columns: Option<flatbuffers::Vector<'_, flatbuffers::ForwardsUOffset<flatgeobuf::Column<'_>>>>,
-    schema: &Defn,
-) -> Result<Vec<Option<FieldValue>>> {
-    let mut result = vec![None; schema.fields.len()];
-    let mut pos = 0;
-    while pos < bytes.len() {
-        let i = u16::from_le_bytes(take::<2>(bytes, &mut pos)?) as usize;
-        ensure!(i < result.len(), "Property index out of range");
-        let columns = columns.context("Properties lack a schema")?;
-        ensure!(i < columns.len(), "Property index out of range");
-        let c = columns.get(i);
-        let v = match c.type_() {
-            ColumnType::Bool | ColumnType::UByte => {
-                FieldValue::Integer(take::<1>(bytes, &mut pos)?[0] as i32)
-            }
-            ColumnType::Byte => FieldValue::Integer(take::<1>(bytes, &mut pos)?[0] as i8 as i32),
-            ColumnType::Short => {
-                FieldValue::Integer(i16::from_le_bytes(take(bytes, &mut pos)?) as i32)
-            }
-            ColumnType::UShort => {
-                FieldValue::Integer(u16::from_le_bytes(take(bytes, &mut pos)?) as i32)
-            }
-            ColumnType::Int => FieldValue::Integer(i32::from_le_bytes(take(bytes, &mut pos)?)),
-            ColumnType::UInt => {
-                FieldValue::Integer64(u32::from_le_bytes(take(bytes, &mut pos)?) as i64)
-            }
-            ColumnType::Long => FieldValue::Integer64(i64::from_le_bytes(take(bytes, &mut pos)?)),
-            ColumnType::ULong => {
-                FieldValue::Integer64(u64::from_le_bytes(take(bytes, &mut pos)?).try_into()?)
-            }
-            ColumnType::Float => {
-                FieldValue::Real(f32::from_le_bytes(take(bytes, &mut pos)?) as f64)
-            }
-            ColumnType::Double => FieldValue::Real(f64::from_le_bytes(take(bytes, &mut pos)?)),
-            _ => {
-                let n = u32::from_le_bytes(take(bytes, &mut pos)?) as usize;
-                let data = bytes
-                    .get(pos..pos.checked_add(n).context("Property length overflow")?)
-                    .context("Truncated property")?;
-                pos += n;
-                if c.type_() == ColumnType::Binary {
-                    FieldValue::Binary(data.to_vec())
-                } else if c.type_() == ColumnType::DateTime {
-                    FieldValue::Temporal(std::str::from_utf8(data)?.into())
-                } else {
-                    FieldValue::Text(std::str::from_utf8(data)?.into())
-                }
-            }
-        };
-        result[i] = Some(v);
-    }
-    Ok(result)
-}
-fn take<const N: usize>(b: &[u8], pos: &mut usize) -> Result<[u8; N]> {
-    let r = b
-        .get(*pos..pos.checked_add(N).context("Property offset overflow")?)
-        .context("Truncated property")?
-        .try_into()?;
-    *pos += N;
-    Ok(r)
-}
-fn decode_geometry(g: flatgeobuf::Geometry<'_>, ty: FgbType) -> Result<WGeometry> {
-    use wbvector::{Coord, Ring};
-    let ty = if ty == FgbType::Unknown {
-        g.type_()
-    } else {
-        ty
-    };
-    let mut coords = Vec::new();
-    if let Some(xy) = g.xy() {
-        ensure!(xy.len() % 2 == 0, "Invalid geometry coordinates");
-        ensure!(
-            g.z().is_none_or(|a| a.len() == xy.len() / 2)
-                && g.m().is_none_or(|a| a.len() == xy.len() / 2),
-            "Invalid geometry dimensions"
-        );
-        for i in 0..xy.len() / 2 {
-            coords.push(Coord {
-                x: xy.get(i * 2),
-                y: xy.get(i * 2 + 1),
-                z: g.z().map(|a| a.get(i)),
-                m: g.m().map(|a| a.get(i)),
-            });
-        }
-    }
-    let parts = || -> Result<Vec<Vec<Coord>>> {
-        let mut out = Vec::new();
-        let mut start = 0;
-        if let Some(ends) = g.ends() {
-            for end in ends {
-                let end = end as usize;
-                out.push(
-                    coords
-                        .get(start..end)
-                        .context("Invalid geometry end")?
-                        .to_vec(),
-                );
-                start = end;
-            }
-        }
-        if start < coords.len() {
-            out.push(coords[start..].to_vec());
-        }
-        Ok(out)
-    };
-    Ok(match ty {
-        FgbType::Point => WGeometry::Point(coords.into_iter().next().context("Empty point")?),
-        FgbType::LineString => WGeometry::LineString(coords),
-        FgbType::MultiPoint => WGeometry::MultiPoint(coords),
-        FgbType::Polygon => {
-            if g.ends().is_none_or(|ends| ends.len() <= 1) {
-                ensure!(
-                    g.ends()
-                        .is_none_or(|ends| ends.is_empty() || ends.get(0) as usize == coords.len()),
-                    "Invalid geometry end"
-                );
-                return Ok(WGeometry::Polygon {
-                    exterior: Ring(coords),
-                    interiors: vec![],
-                });
-            }
-            let mut rings = parts()?.into_iter();
-            WGeometry::Polygon {
-                exterior: Ring(rings.next().unwrap_or_default()),
-                interiors: rings.map(Ring).collect(),
-            }
-        }
-        FgbType::MultiLineString => WGeometry::MultiLineString(parts()?),
-        FgbType::MultiPolygon => {
-            let mut out = Vec::new();
-            if let Some(ps) = g.parts() {
-                for p in ps {
-                    if let WGeometry::Polygon {
-                        exterior,
-                        interiors,
-                    } = decode_geometry(p, FgbType::Polygon)?
-                    {
-                        out.push((exterior, interiors));
-                    }
-                }
-            }
-            WGeometry::MultiPolygon(out)
-        }
-        FgbType::GeometryCollection => WGeometry::GeometryCollection(
-            g.parts()
-                .map(|ps| {
-                    ps.iter()
-                        .map(|p| decode_geometry(p, FgbType::Unknown))
-                        .collect()
-                })
-                .transpose()?
-                .unwrap_or_default(),
-        ),
-        _ => bail!("Unsupported geometry type {ty:?}"),
-    })
-}
-
-fn wb_geom_type(t: u32) -> wbvector::GeometryType {
-    use wbvector::GeometryType as T;
+fn native_geometry_type(t: u32) -> terrio::vector::GeometryType {
+    use terrio::vector::GeometryType as T;
     match t % 1000 {
         1 => T::Point,
         2 => T::LineString,
@@ -1264,40 +927,48 @@ fn wb_geom_type(t: u32) -> wbvector::GeometryType {
         _ => T::GeometryCollection,
     }
 }
-fn wb_feature(f: wbvector::Feature, schema: &Defn, fid: u64, ignore: bool) -> Feature<'static> {
+fn from_located(
+    f: terrio::vector::cursor::LocatedFeature,
+    schema: &Defn,
+    fid: u64,
+) -> Result<Feature<'static>> {
+    ensure!(
+        f.attributes.len() == schema.fields.len(),
+        "Feature {fid} does not match the declared field count"
+    );
     let values = f
         .attributes
         .into_iter()
         .enumerate()
-        .map(|(i, v)| match v {
-            wbvector::FieldValue::Integer(v) if schema.fields[i].ty == 0 => {
-                Some(FieldValue::Integer(v as i32))
-            }
-            wbvector::FieldValue::Integer(v) => Some(FieldValue::Integer64(v)),
-            wbvector::FieldValue::Boolean(v) => Some(FieldValue::Integer(i32::from(v))),
-            wbvector::FieldValue::Float(v) => Some(FieldValue::Real(v)),
-            wbvector::FieldValue::Text(v) if matches!(schema.fields[i].ty, 9..=11) => {
-                Some(FieldValue::Temporal(v))
-            }
-            wbvector::FieldValue::Text(v) => Some(FieldValue::Text(v)),
-            wbvector::FieldValue::Date(v) | wbvector::FieldValue::DateTime(v) => {
-                Some(FieldValue::Temporal(v))
-            }
-            wbvector::FieldValue::Blob(v) => Some(FieldValue::Binary(v)),
-            wbvector::FieldValue::Null => None,
+        .map(|(i, v)| {
+            Ok(match v {
+                terrio::vector::FieldValue::Integer(v) if schema.fields[i].ty == 0 => {
+                    Some(FieldValue::Integer(i32::try_from(v).with_context(
+                        || format!("Feature {fid}: {} exceeds Int32", schema.fields[i].name),
+                    )?))
+                }
+                terrio::vector::FieldValue::Integer(v) => Some(FieldValue::Integer64(v)),
+                terrio::vector::FieldValue::Boolean(v) => Some(FieldValue::Integer(i32::from(v))),
+                terrio::vector::FieldValue::Float(v) => Some(FieldValue::Real(v)),
+                terrio::vector::FieldValue::Text(v) if matches!(schema.fields[i].ty, 9..=11) => {
+                    Some(FieldValue::Temporal(v))
+                }
+                terrio::vector::FieldValue::Text(v) => Some(FieldValue::Text(v)),
+                terrio::vector::FieldValue::Date(v) | terrio::vector::FieldValue::DateTime(v) => {
+                    Some(FieldValue::Temporal(v))
+                }
+                terrio::vector::FieldValue::Blob(v) => Some(FieldValue::Binary(v)),
+                terrio::vector::FieldValue::Null => None,
+            })
         })
-        .collect();
-    Feature {
+        .collect::<Result<_>>()?;
+    Ok(Feature {
         fid: Some(fid),
         values,
-        geometry: if ignore {
-            None
-        } else {
-            f.geometry.map(Geometry)
-        },
+        geometry: f.geometry.map(Geometry),
         error: None,
         _owner: PhantomData,
-    }
+    })
 }
 impl Drop for VectorDataset {
     fn drop(&mut self) {

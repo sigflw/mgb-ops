@@ -9,22 +9,22 @@ codec library. Operating-system bindings used by Rust and file handling remain.
 
 | Library | Selected use | Evaluation in MGB |
 | --- | --- | --- |
-| [Terrio 0.10](https://docs.rs/terrio/0.10.0/terrio/) | Lazy GeoTIFF/COG reads and writes, GeoPackage pages, CRS transforms, rasterization | Supplies the broad I/O coverage. Defaults are disabled; only `geotiff` and `sqlite` are enabled. The maintained source patches preserve bounded reads, explicit worker limits, and the frozen rasterization conventions. |
+| [Terrio 0.14.2](https://docs.rs/terrio/0.14.2/terrio/) | GeoTIFF/COG, GeoPackage, FlatGeobuf, CRS transforms and rasterization | The published crate supplies the cursor, writer, stored-sample and mask APIs. Preprocessing enables `geotiff`, `sqlite` and `flatgeobuf` with defaults disabled. |
 | [geo 0.33](https://docs.rs/geo/0.33.1/geo/) | Planar predicates, intersections, centroids, geometry types | Replaces GEOS predicates. MGB retains floating-coordinate union kernels because quantized overlay changed captured topology and source vertices in evaluation. Geodesic measures retain GeographicLib and the source ellipsoid. |
 | [Rayon 1.12](https://docs.rs/rayon/1.12.0/rayon/) | Owned worker pools for geometry batches and codecs | Scoped execution follows the stage's worker budget. Sampling reads decode serially inside admitted workers, allowing cached reads and statistics to overlap; parallel chunk codecs avoid nested pools. The application does not configure the global pool. |
 | [rstar 0.14](https://docs.rs/rstar/0.14.0/rstar/) | Bounding-box candidate queries for topology and line noding | Avoids all-pairs geometry work. Exact predicates decide results after candidate filtering; processing order and scientific ties remain explicit. |
 
-FlatGeobuf has an explicit schema adapter and record offsets for bounded random
-access. GeoPackage reads retain signed physical rowids separately from scan
-ordinals. The vector adapter preserves source Z/M ordinates; planar scientific
-operations use XY. Temporary raster pixels use bounded tile buffers and sparse
-files, then stream through the COG writer.
+The vector adapter translates declared schemas and retains Terrio feature
+locators for bounded rereads of FlatGeobuf and GeoPackage records. It preserves
+source Z/M ordinates while planar scientific operations use XY. Temporary
+raster pixels use bounded tile buffers and sparse files, then stream through
+the COG writer.
 
-Preparation encodes independent COGs in bounded batches using one shared pool.
-The I/O limit and a conservative slab-memory estimate bound each batch. A
-budget that cannot admit one encoder fails before processing. Codec
-workers decrease as I/O coordinators increase, retaining the previous
-worker-plus-caller ceiling. Staging reads reuse typed row buffers. Sampling
+Preparation encodes independent COGs in bounded batches. The I/O limit and
+a conservative slab-memory estimate bound each batch. A budget that cannot
+admit one encoder fails before processing. Each concurrent encoder receives
+an equal share of the worker budget through Terrio's scoped thread limit.
+Staging reads reuse typed row buffers. Sampling
 caches geographic row areas only when compensated longitude differences match,
 preserving the geodesic calculation's floating-point inputs.
 
@@ -43,8 +43,9 @@ Scale and offset metadata are not implicitly applied to stored samples.
 
 ## Maintaining the adapters
 
-[Vendor provenance and patches](../../../vendor/README.md) describe pinned source
-snapshots and their archive checksums. Changes must pass the synthetic fixtures
+Direct dependencies use registry releases without local patches. Chua still
+selects a separate upstream Terrio revision through its own dependency graph.
+Changes must pass the synthetic fixtures
 and captured Jacui comparisons without changing expected products or tolerances.
 The preserved native comparator remains the independent migration oracle.
 The [migration validation report](../tests/regression/jacui/rust_spatial_migration.md)

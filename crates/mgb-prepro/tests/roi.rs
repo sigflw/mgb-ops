@@ -24,7 +24,8 @@ fn ordered_outlets_and_worker_determinism() -> Result<()> {
     assert_eq!(roi.source_count, 4);
     let ds = Dataset::open(&roi.segments)?;
     let mut layer = ds.layer(0)?;
-    assert!(layer.has_capability(crate::spatial::vector::LayerCaps::OLCFastSpatialFilter));
+    let bytes = std::fs::read(&roi.segments)?;
+    assert!(flatgeobuf::size_prefixed_root_as_header(&bytes[8..])?.index_node_size() > 0);
     let mut rows = Vec::new();
     for feature in layer.features() {
         rows.push((

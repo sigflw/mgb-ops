@@ -198,16 +198,6 @@ fn nodata_masks_compare_in_the_stored_type() -> Result<()> {
             vec![255; 4]
         };
         assert_eq!(mask.data(), &expected, "nodata {nodata}");
-        let doubles = band.read_as::<f64>((0, 0), (4, 1), (4, 1), None)?;
-        assert_eq!(
-            terrio::converted_nodata_mask(
-                doubles.data(),
-                terrio::DataType::F32,
-                band.no_data_value().unwrap()
-            )?
-            .unwrap_or_else(|| vec![255; 4]),
-            expected
-        );
     }
     Ok(())
 }
@@ -410,4 +400,17 @@ fn north_up_transforms_preserve_original_origin_bits() -> Result<()> {
     let reopened = Dataset::open(temp.path().join("origin.tif"))?;
     assert_eq!(reopened.geo_transform()?, transform);
     Ok(())
+}
+
+#[test]
+fn planar_and_vector_readers_reject_nested_curves() {
+    use terrio::vector::{Coord, Geometry as Native};
+    let curved = Native::GeometryCollection(vec![Native::CircularString(vec![
+        Coord::xy(0., 0.),
+        Coord::xy(1., 1.),
+        Coord::xy(2., 0.),
+    ])])
+    .to_wkb();
+    assert!(Geometry::from_wkb(&curved).is_err());
+    assert!(spatial::geometry::Geometry::new_from_wkb(&curved).is_err());
 }

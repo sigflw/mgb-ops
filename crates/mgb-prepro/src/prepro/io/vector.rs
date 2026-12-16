@@ -395,8 +395,8 @@ impl GeodesicMetric {
         ensure!(value.is_finite() && value >= 0., "Invalid geodesic metric");
         Ok(value)
     }
-    fn parts(&self, geometry: &wbvector::Geometry, polygon: bool) -> Result<f64> {
-        use wbvector::Geometry as G;
+    fn parts(&self, geometry: &terrio::vector::Geometry, polygon: bool) -> Result<f64> {
+        use terrio::vector::Geometry as G;
         match geometry {
             G::Point(p) => self.coordinates(std::slice::from_ref(p), polygon),
             G::LineString(points) => self.coordinates(points, polygon),
@@ -426,12 +426,13 @@ impl GeodesicMetric {
                 }
                 Ok(value)
             }
+            _ => anyhow::bail!("Unsupported curved geometry"),
         }
     }
     fn rings(
         &self,
-        exterior: &wbvector::Ring,
-        interiors: &[wbvector::Ring],
+        exterior: &terrio::vector::Ring,
+        interiors: &[terrio::vector::Ring],
         polygon: bool,
     ) -> Result<f64> {
         let mut value = 0.;
@@ -440,7 +441,7 @@ impl GeodesicMetric {
         }
         Ok(value)
     }
-    fn coordinates(&self, points: &[wbvector::Coord], polygon: bool) -> Result<f64> {
+    fn coordinates(&self, points: &[terrio::vector::Coord], polygon: bool) -> Result<f64> {
         if polygon {
             let mut area = PolygonArea::new(&self.geodesic, Winding::CounterClockwise);
             for point in points {
