@@ -20,8 +20,8 @@ source Z/M ordinates while planar scientific operations use XY. Temporary
 raster pixels use bounded tile buffers and sparse files, then stream through
 the COG writer.
 
-Preparation encodes independent COGs in bounded batches. The I/O limit and
-a conservative slab-memory estimate bound each batch. A budget that cannot
+Preparation assigns the next independent COG to the first available writer.
+The I/O limit and a conservative slab-memory estimate bound concurrency. A budget that cannot
 admit one encoder fails before processing. Each concurrent encoder receives
 an equal share of the worker budget through Terrio's scoped thread limit.
 Staging reads reuse typed row buffers. Sampling

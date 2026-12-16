@@ -1296,35 +1296,32 @@ pub fn prepare_dataset_with_progress(
             false,
         ),
     ]);
-    for batch in jobs.chunks(concurrent) {
-        thread::scope(|scope| -> Result<()> {
-            let mut handles = Vec::new();
-            for (ds, name, resampling, dtype, metres) in batch {
-                let directory = staging.path();
-                let grid = &grid;
-                handles.push(scope.spawn(move || -> Result<()> {
-                    let path = directory.join(name);
-                    io::finish_cog(ds, &path, codec_workers, Some(resampling))?;
-                    io::validate_raster(&Dataset::open(&path)?, &path, grid, dtype, *metres)
-                }));
-            }
-            let mut error = None;
-            for handle in handles {
-                if let Err(e) = handle
+    // Continuous rasters can take much longer to compress than class and ID grids.
+    // Admit a new file as soon as a writer frees its reserved memory and I/O slot.
+    let next_job = AtomicUsize::new(0);
+    let encode = || -> Result<()> {
+        while let Some((ds, name, resampling, dtype, metres)) =
+            jobs.get(next_job.fetch_add(1, Ordering::Relaxed))
+        {
+            let path = staging.path().join(name);
+            io::finish_cog(ds, &path, codec_workers, Some(resampling))?;
+            io::validate_raster(&Dataset::open(&path)?, &path, &grid, dtype, *metres)?;
+        }
+        Ok(())
+    };
+    thread::scope(|scope| -> Result<()> {
+        let handles: Vec<_> = (0..concurrent).map(|_| scope.spawn(encode)).collect();
+        let mut result = Ok(());
+        for handle in handles {
+            result = result.and(
+                handle
                     .join()
                     .map_err(|_| anyhow::anyhow!("Preparation COG worker panicked"))
-                    .and_then(|r| r)
-                    && error.is_none()
-                {
-                    error = Some(e);
-                }
-            }
-            if let Some(error) = error {
-                return Err(error);
-            }
-            Ok(())
-        })?;
-    }
+                    .and_then(|r| r),
+            );
+        }
+        result
+    })?;
     let workers_used = peak.load(Ordering::Relaxed);
     let mut product_files: Vec<(String, String)> = vec![
         ("dem".into(), "dem.tif".into()),

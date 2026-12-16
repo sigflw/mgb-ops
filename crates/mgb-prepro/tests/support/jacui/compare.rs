@@ -579,13 +579,26 @@ fn compare_tags(mut a: BTreeMap<String, String>, mut b: BTreeMap<String, String>
         (None, None) => {}
         _ => anyhow::bail!("Mini-index metadata missing on one raster"),
     }
-    ensure!(a == b, "Raster metadata differs");
+    ensure!(
+        a == b,
+        "Raster metadata differs: actual {a:?}, reference {b:?}"
+    );
     Ok(())
 }
 
 pub fn compare_raster(actual: &Path, reference: &Path) -> Result<()> {
     let a = Dataset::open(actual)?;
-    let b = Dataset::open(reference)?;
+    // The capture hashes the standalone TIFF. Desktop GIS statistics written
+    // later to .aux.xml are outside the reference, as in the native oracle.
+    let b = {
+        let mut options = terrio::config::ThreadOptions::default();
+        options.insert(
+            "TERRIO_DISABLE_READDIR_ON_OPEN".into(),
+            Some("EMPTY_DIR".into()),
+        );
+        let _scope = options.enter();
+        Dataset::open(reference)?
+    };
     ensure!(a.spatial_ref()? == b.spatial_ref()?, "Raster CRS differs");
     ensure!(
         a.raster_size() == b.raster_size() && a.raster_count() == b.raster_count(),
