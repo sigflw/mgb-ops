@@ -1389,6 +1389,8 @@ fn failed_worker_tree_is_removed_after_workers_stop_and_lock_releases() {
         let attempt = loop {
             if let Some(attempt) = control.progress().and_then(|p| p.attempt)
                 && attempt.join(".engine/other/pid").is_file()
+                // The workers stage independently. Wait for the directory the test replaces.
+                && attempt.join(".engine/zero").is_dir()
             {
                 break attempt;
             }
