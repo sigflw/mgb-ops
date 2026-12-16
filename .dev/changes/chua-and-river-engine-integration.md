@@ -16,12 +16,24 @@ from invalid data and unavailable cycles. Only unavailability permits fallback.
 The focused conversion test supplies classified stream errors. Live 401 and
 403 responses and typed error propagation through scheduling remain unqualified.
 
-The [Jacuí capture](../../crates/mgb-prepro/tests/regression/jacui/README.md)
-verified 53 manifest files. All five BHAE stages ran through the integrated CLI
-with candidate outputs feeding subsequent stages. All 15 products compared
-successfully, including 527 sampled minis. The capture starts from cropped
-inputs and a supplied HRU raster. A complete basin run still needs source
-acquisition, reviewed HRU construction and parameter choices, simulation-file
+All direct Terrio dependencies now use the published library. The
+[spatial backend](../../crates/mgb-prepro/docs/spatial_backend.md) records
+the enabled drivers and Chua's independent dependency. The
+[Jacuí capture](../../crates/mgb-prepro/tests/regression/jacui/README.md)
+covers all five stages for BHAE, TDXHydro and HydroSHEDS.
+
+The [raster class map](../../crates/mgb-prepro/docs/stage5_mini_sampling_cli.md#raster-class-map)
+is shared by sampling, the desktop soil editor, soil creation and mapped
+parameter validation. The example reproduced every byte of the 527-row
+BHAE sample CSV. A separate regional check used the nine existing soil and
+vegetation label pairs with synthetic codes. It rejected deliberate swaps in
+each file and preserved the original 135-watershed soil file on re-export.
+This checks BLC order and labels. It provides no evidence for the meaning of
+a particular regional raster's codes.
+
+Use a supplied class raster for the basin demo. HRU construction is deferred.
+The capture uses cropped data. A complete basin run still needs source
+acquisition, reviewed code assignments and parameters, simulation-file
 generation and independent engine checks.
 
 The earlier engine evidence below remains scoped to its recorded fixture and
