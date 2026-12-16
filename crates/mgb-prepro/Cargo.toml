@@ -9,6 +9,8 @@ readme = "README.md"
 workspace = true
 
 [dependencies]
+mgb-domain = { path = "../mgb-domain" }
+toml.workspace = true
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"
 bytemuck = "1"

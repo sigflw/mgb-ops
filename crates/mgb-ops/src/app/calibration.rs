@@ -131,7 +131,47 @@ pub struct SoilCalibration {
     classes: Vec<HydrologicClass>,
 }
 
+pub type ClassMap = crate::store::ClassMap;
+pub type RasterClass = crate::store::RasterClass;
+
+pub fn read_class_map(path: &Path) -> Result<ClassMap, String> {
+    read(path, |bytes| {
+        toml::from_str(std::str::from_utf8(&bytes).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())
+    })
+}
+pub fn save_class_map(path: &Path, map: &ClassMap) -> Result<(), String> {
+    let text = toml::to_string_pretty(map).map_err(|e| e.to_string())?;
+    crate::store::save_calibration(path, text.as_bytes())
+}
+pub fn validate_class_map(
+    input: &Path,
+    geometry: &Path,
+    soil: &Path,
+    map: &ClassMap,
+) -> Result<(), String> {
+    crate::model::validate_class_map(crate::model::river(), input, geometry, soil, map)
+}
+
 impl SoilCalibration {
+    pub fn mapped(
+        geometry: &CalibrationGeometry,
+        map: &ClassMap,
+        input: Option<&Path>,
+    ) -> Result<Self, String> {
+        if map.classes().len() != geometry.block_count() {
+            return Err("Class map length must match geometry BLC count".into());
+        }
+        let classes = map
+            .classes()
+            .iter()
+            .map(|class| HydrologicClass {
+                name: class.name.clone(),
+                description: String::new(),
+            })
+            .collect();
+        Self::from_classes(geometry, classes, input)
+    }
     /// Use the ordered labels in an existing soil file when HRC descriptions are absent.
     pub fn read_embedded(path: &Path, geometry: &CalibrationGeometry) -> Result<Self, String> {
         read(path, |bytes| {
@@ -149,18 +189,24 @@ impl SoilCalibration {
     }
 
     pub fn read(path: &Path, geometry: &CalibrationGeometry, hrc: &Path) -> Result<Self, String> {
-        let classes = read_classes(geometry, hrc)?;
-        let names: Vec<_> = classes.iter().map(|class| class.name.as_str()).collect();
-        let file = read(path, |bytes| {
-            SoilFile::parse(bytes, watershed_count(&geometry.0), &names)
-        })?;
-        Ok(Self { file, classes })
+        Self::from_classes(geometry, read_classes(geometry, hrc)?, Some(path))
     }
 
     pub fn create(geometry: &CalibrationGeometry, hrc: &Path) -> Result<Self, String> {
-        let classes = read_classes(geometry, hrc)?;
+        Self::from_classes(geometry, read_classes(geometry, hrc)?, None)
+    }
+
+    fn from_classes(
+        geometry: &CalibrationGeometry,
+        classes: Vec<HydrologicClass>,
+        input: Option<&Path>,
+    ) -> Result<Self, String> {
         let names: Vec<_> = classes.iter().map(|class| class.name.as_str()).collect();
-        let file = SoilFile::create(watershed_count(&geometry.0), &names)?;
+        let count = watershed_count(&geometry.0);
+        let file = match input {
+            Some(path) => read(path, |bytes| SoilFile::parse(bytes, count, &names))?,
+            None => SoilFile::create(count, &names)?,
+        };
         Ok(Self { file, classes })
     }
 

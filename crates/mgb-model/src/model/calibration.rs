@@ -155,21 +155,79 @@ pub(super) fn validate_modern_parameters(
             }
         }
     }
-    let bytes = read_bytes(&input.join(&files.vegetation))?;
+    validate_vegetation(
+        &read_bytes(&input.join(&files.vegetation))?,
+        cfg.model.climate_region_count,
+        cfg.model.hru_count,
+        None,
+    )
+}
+
+/// Explicit mapping validation requires the modern engine's control and vegetation files.
+pub fn validate_class_map(
+    files: &super::EngineDefinition,
+    input: &Path,
+    geometry: &Path,
+    soil: &Path,
+    map: &crate::store::ClassMap,
+) -> Result<(), String> {
+    let cfg = super::configuration::Configuration::read(&input.join(&files.controls))?;
+    let count = map.classes().len();
+    if count != cfg.model.hru_count
+        || count != GeometryFile::parse(read_bytes(geometry)?)?.block_count()
+    {
+        return Err("Class map, model HRU count and geometry BLC count must agree".into());
+    }
+    let names = soil::baseline_classes(&read_bytes(soil)?, count)?;
+    for (index, (name, class)) in names.iter().zip(map.classes()).enumerate() {
+        if name != &class.name {
+            return Err(format!(
+                "Soil class {} is {name}, expected {}",
+                index + 1,
+                class.name
+            ));
+        }
+    }
+    validate_vegetation(
+        &read_bytes(&input.join(&files.vegetation))?,
+        cfg.model.climate_region_count,
+        count,
+        Some(map.classes()),
+    )
+}
+
+fn validate_vegetation(
+    bytes: &[u8],
+    regions: usize,
+    count: usize,
+    classes: Option<&[crate::store::RasterClass]>,
+) -> Result<(), String> {
     // Numeric fields are ASCII; fixed-width labels and headers retain the
     // Latin-1 bytes accepted by the committed engine reader.
     let mut rows = bytes
         .split(|byte| *byte == b'\n')
         .map(<[u8]>::trim_ascii_end);
-    for _ in 0..cfg.model.climate_region_count {
+    for region in 0..regions {
         for block in 0..4 {
             for _ in 0..if block == 0 { 4 } else { 2 } {
                 rows.next().ok_or("missing vegetation header")?;
             }
-            for _ in 0..cfg.model.hru_count {
+            for index in 0..count {
                 let row = rows.next().ok_or("missing vegetation HRU")?;
                 if row.len() < 70 {
                     return Err("vegetation requires A10 plus twelve F5.2 monthly fields".into());
+                }
+                if let Some(classes) = classes
+                    && row[..10].trim_ascii() != classes[index].vegetation_label().as_bytes()
+                {
+                    return Err(format!(
+                        "Vegetation region {}, block {}, class {} expected {}, found {}",
+                        region + 1,
+                        block + 1,
+                        index + 1,
+                        classes[index].vegetation_label(),
+                        String::from_utf8_lossy(row[..10].trim_ascii())
+                    ));
                 }
                 for value in row[10..70].as_chunks::<5>().0 {
                     let value = std::str::from_utf8(value)
@@ -191,4 +249,30 @@ pub(super) fn validate_modern_parameters(
         return Err("unexpected vegetation records".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_all_vegetation_blocks_and_regions_in_blc_order() {
+        let classes = [crate::store::RasterClass {
+            name: "FlorRas".into(),
+            vegetation: Some("Forest".into()),
+            values: vec![4],
+        }];
+        let mut bytes = String::new();
+        for _ in 0..2 {
+            for block in 0..4 {
+                bytes.push_str(&"header\n".repeat(if block == 0 { 4 } else { 2 }));
+                bytes.push_str(&format!("{:<10}{}\n", "Forest", " 1.00".repeat(12)));
+            }
+        }
+        validate_vegetation(bytes.as_bytes(), 2, 1, Some(&classes)).unwrap();
+        let offset = bytes.rfind("Forest").unwrap();
+        bytes.replace_range(offset..offset + 6, "Lake  ");
+        let error = validate_vegetation(bytes.as_bytes(), 2, 1, Some(&classes)).unwrap_err();
+        assert!(error.contains("region 2, block 4, class 1"), "{error}");
+    }
 }

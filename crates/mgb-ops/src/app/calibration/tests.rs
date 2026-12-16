@@ -420,3 +420,28 @@ fn rs_calibration_bytes_are_preserved() {
     }
     assert_eq!(fs::read(&paruso).unwrap(), paruso_bytes);
 }
+
+#[test]
+fn class_map_round_trip_preserves_blc_order_and_refuses_overwrites() {
+    let dir = test_dir();
+    let path = dir.path().join("classes.toml");
+    let geometry = CalibrationGeometry(GeometryFile::parse(synthetic_geometry()).unwrap());
+    let class = |name: &str, value| RasterClass {
+        name: name.to_string(),
+        values: vec![value],
+        vegetation: None,
+    };
+    let map = ClassMap::new(vec![class("Forest", 17), class("Lake", 0)]).unwrap();
+    save_class_map(&path, &map).unwrap();
+    assert!(save_class_map(&path, &map).is_err());
+    let loaded = read_class_map(&path).unwrap();
+    assert_eq!(loaded.position(0), Some(2));
+    let soil = SoilCalibration::mapped(&geometry, &loaded, None).unwrap();
+    let output = dir.path().join("soil.par");
+    soil.save(&output).unwrap();
+    assert!(SoilCalibration::mapped(&geometry, &loaded, Some(&output)).is_ok());
+    let swapped = ClassMap::new(vec![class("Lake", 0), class("Forest", 17)]).unwrap();
+    assert!(SoilCalibration::mapped(&geometry, &swapped, Some(&output)).is_err());
+    let short = ClassMap::new(vec![class("Lake", 0)]).unwrap();
+    assert!(SoilCalibration::mapped(&geometry, &short, None).is_err());
+}

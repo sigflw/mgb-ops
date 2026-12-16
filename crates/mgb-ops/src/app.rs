@@ -77,8 +77,9 @@ pub use self::workspace::{
 
 mod calibration;
 pub use self::calibration::{
-    CalibrationGeometry, CalibrationGeometryRow, ChannelDimension, GeometryEdit, GeometryField,
-    HydrologicClass, SoilCalibration, SoilEdit, SoilWatershed, validate_selected_calibration,
+    CalibrationGeometry, CalibrationGeometryRow, ChannelDimension, ClassMap, GeometryEdit,
+    GeometryField, HydrologicClass, RasterClass, SoilCalibration, SoilEdit, SoilWatershed,
+    read_class_map, save_class_map, validate_class_map, validate_selected_calibration,
 };
 mod automation;
 pub use self::automation::{

@@ -296,6 +296,9 @@ enum CalibrationCommand {
         geometry: Option<PathBuf>,
         #[arg(long)]
         soil: Option<PathBuf>,
+        /// Check model counts and ordered soil and vegetation labels against a raster class map.
+        #[arg(long)]
+        classes: Option<PathBuf>,
     },
     Geometry {
         #[arg(long)]
@@ -314,6 +317,9 @@ enum CalibrationCommand {
         geometry: PathBuf,
         #[arg(long)]
         hrc: Option<PathBuf>,
+        /// Use the ordered TOML raster class map for soil labels.
+        #[arg(long, conflicts_with = "hrc")]
+        classes: Option<PathBuf>,
         #[arg(long)]
         edits: Option<PathBuf>,
         #[arg(long)]
@@ -337,10 +343,19 @@ fn calibration_action(
             input,
             geometry,
             soil,
+            classes,
         } => {
             let geometry = geometry.unwrap_or_else(|| mgb_ops::app::engine_geometry_file(&input));
             let soil = soil.unwrap_or_else(|| mgb_ops::app::engine_soil_file(&input));
             mgb_ops::app::validate_selected_calibration(&input, Some(&geometry), Some(&soil))?;
+            if let Some(path) = classes {
+                mgb_ops::app::validate_class_map(
+                    &input,
+                    &geometry,
+                    &soil,
+                    &mgb_ops::app::read_class_map(&path)?,
+                )?;
+            }
             serde_json::to_writer(&mut *out, &BTreeMap::from([("valid", true)]))?;
         }
         CalibrationCommand::Geometry {
@@ -367,15 +382,26 @@ fn calibration_action(
             input,
             geometry,
             hrc,
+            classes,
             edits,
             output,
         } => {
             let geometry = CalibrationGeometry::read(&geometry)?;
-            let mut soil = match (input, hrc) {
-                (Some(path), Some(hrc)) => SoilCalibration::read(&path, &geometry, &hrc)?,
-                (Some(path), None) => SoilCalibration::read_embedded(&path, &geometry)?,
-                (None, Some(hrc)) => SoilCalibration::create(&geometry, &hrc)?,
-                (None, None) => return Err("creating soil parameters requires --hrc".into()),
+            let mut soil = if let Some(path) = classes {
+                SoilCalibration::mapped(
+                    &geometry,
+                    &mgb_ops::app::read_class_map(&path)?,
+                    input.as_deref(),
+                )?
+            } else {
+                match (input, hrc) {
+                    (Some(path), Some(hrc)) => SoilCalibration::read(&path, &geometry, &hrc)?,
+                    (Some(path), None) => SoilCalibration::read_embedded(&path, &geometry)?,
+                    (None, Some(hrc)) => SoilCalibration::create(&geometry, &hrc)?,
+                    (None, None) => {
+                        return Err("creating soil parameters requires --hrc or --classes".into());
+                    }
+                }
             };
             if let Some(path) = edits {
                 for edit in read_json::<Vec<SoilEdit>>(&path)? {

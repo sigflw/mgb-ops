@@ -1,3 +1,5 @@
+pub mod classes;
+pub use classes::{ClassMap, RasterClass};
 pub mod calibration;
 pub use calibration::*;
 pub mod file_catalog;

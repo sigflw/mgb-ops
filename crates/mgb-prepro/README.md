@@ -69,5 +69,7 @@ focused routing examples exercised against the Rust terrain kernels. The histori
 reference source and tests remain available at commit
 `0e29ede1d2fbb729cbdffebb2eb5b13bebf231c0`.
 
-Sampling consumes an existing HRU raster. Producing reviewed HRU definitions
-and a complete simulation input directory remains future work.
+Sampling consumes an existing categorical raster and an optional
+[ordered class map](docs/stage5_mini_sampling_cli.md#raster-class-map).
+Constructing a new HRU raster is deferred. A complete simulation input directory
+still requires model file generation and reviewed parameters.

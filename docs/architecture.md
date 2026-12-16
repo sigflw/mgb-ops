@@ -9,7 +9,7 @@ numerical engine. The desktop binary requires the `desktop` feature.
 | `mgb-analysis` | QC, interpolation, forcing, summaries and return-period calculations | `mgb-domain` |
 | `mgb-store` | Canonical ingestion, validation, registration, queries and durable publication | `mgb-domain` |
 | `mgb-model` | Engine files, calibration parsing, process execution and decoding | `mgb-store` |
-| `mgb-prepro` | Hydrography, raster preparation, terrain and mini sampling | None |
+| `mgb-prepro` | Hydrography, raster preparation, terrain and mini sampling | `mgb-domain` |
 | `mgb-ops` | Application workflows, Chua adapters, reporting and compatibility exports | `mgb-model`, `mgb-store`, `mgb-analysis` |
 | `mgb-cli` | The `mgb` parser and terminal presentation | `mgb-ops`, `mgb-prepro` |
 | `mgb-gui` | The `mgb-gui` application and desktop platform integration | `mgb-ops` |
@@ -176,6 +176,11 @@ TOML owns routine defaults; app's shared session owns experiments and revisioned
 job admission; run manifests own resolved values and input references. Historical
 attempts retain their manifests. Active results and registered inputs have
 independent lifecycles. Derived forcing and scenario grids are disposable.
+
+The domain owns the ordered mapping of signed raster values to BLC positions.
+Preprocessing applies it to valid cells before aggregation. The model checks
+the resulting class order against engine parameter labels. Ops shares the
+mapping between the CLI and desktop through its calibration API.
 
 Geometry and CRS readers are store capabilities using the pinned Terrio vector
 integration. Analysis derives upstream membership from validated model topology and local areas, not map-coordinate

@@ -433,6 +433,9 @@ fn cli_runs_and_reports_errors() -> Result<()> {
     let fixture = Fixture::new(4326)?;
     let mut command = Command::new(env!("CARGO_BIN_EXE_mgb"));
     command.args(["prepro", "sample-minis"]);
+    let mapping = fixture.spec.hru.with_file_name("classes.toml");
+    fs::write(&mapping, include_str!("../../examples/jacui-classes.toml"))?;
+    command.arg("--classes").arg(&mapping);
     for (name, path) in [
         ("mini-catchments", &fixture.spec.mini_catchments),
         ("mini-segments", &fixture.spec.mini_segments),
@@ -452,6 +455,7 @@ fn cli_runs_and_reports_errors() -> Result<()> {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    assert_eq!(fixture.rows()?[0]["hru_5"], "0.0");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("Sampling complete."));
     assert!(stdout.contains("Outputs:"));
@@ -525,5 +529,50 @@ fn excludes_outside_ownership_and_rejects_bad_grid_metadata() -> Result<()> {
     let fixture = Fixture::new(4326)?;
     fixture.raster(&fixture.spec.hru, &[1_f32; 8], &[255; 8], false, "")?;
     fixture.failure("dtype");
+    Ok(())
+}
+
+#[test]
+fn maps_signed_raster_codes_before_counting_valid_cells() -> Result<()> {
+    use mgb_prepro::prepro::sample_minibasins_with_classes;
+    let fixture = Fixture::new(4326)?;
+    let path = fixture.spec.hru.with_file_name("classes.toml");
+    let text = r#"[[classes]]
+name="Mixed"
+values=[500,-3]
+[[classes]]
+name="Other"
+values=[0]
+[[classes]]
+name="Absent"
+values=[999]
+"#;
+    fs::write(&path, text)?;
+    let codes = [0, 87, 0, -3, 500, 500, -3, 500];
+    fixture.raster(&fixture.spec.hru, &codes, &[255; 8], false, "")?;
+    let run = || sample_minibasins_with_classes(&fixture.spec, Some(&path), &|_| {});
+    let error = run().expect_err("unmapped cell");
+    assert!(
+        format!("{error:#}").contains("unmapped HRU raster value 87"),
+        "{error:#}"
+    );
+    assert!(!fixture.spec.output_dir.join("sampled_minis.csv").exists());
+    let mut mask = [255; 8];
+    mask[1] = 0;
+    fixture.raster(&fixture.spec.hru, &codes, &mask, false, "")?;
+    let report = run()?;
+    let rows = fixture.rows()?;
+    assert!((rows[0]["hru_1"].parse::<f64>()? - 200. / 3.).abs() < 1e-12);
+    assert_eq!(rows[1]["hru_1"], "75.0");
+    assert_eq!(rows[1]["hru_2"], "25.0");
+    assert_eq!(rows[1]["hru_3"], "0.0");
+    assert!(!rows[0].contains_key("hru_4"));
+    let manifest: Value = serde_json::from_reader(fs::File::open(report.manifest)?)?;
+    assert_eq!(manifest["parameters"]["classes"][0]["values"][1], -3);
+    assert_eq!(manifest["parameters"]["classes"][2]["name"], "Absent");
+    assert_eq!(manifest["inputs"]["classes"]["sha256"], {
+        use sha2::Digest;
+        format!("{:x}", sha2::Sha256::digest(text.as_bytes()))
+    });
     Ok(())
 }

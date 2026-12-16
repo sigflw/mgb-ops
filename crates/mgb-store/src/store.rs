@@ -39,6 +39,7 @@ pub use mgb_domain::values::{
     ForecastSourceInterval, GridFrame, GridSeries, IdwSettings, IntervalAxis, Provenance,
     RegularGridSpec, ResultSeries, StationResults, TimeInterval, ValueError,
 };
+pub use mgb_domain::{ClassMap, RasterClass};
 
 pub use self::netcdf::{
     StoreError, read_basin_forcing, read_grid_frame, read_grid_series, write_basin_forcing,

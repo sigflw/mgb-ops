@@ -3,7 +3,7 @@ use super::{
     AggregationSpec, D8Encoding, DirectionSource, NamedRaster, PreparationSpec, RasterKind,
     RoiSpec, SamplingSpec, TerrainSpec, aggregate_roi_dataset_with_progress,
     create_terrain_dataset_with_progress, define_roi_dataset_with_progress,
-    prepare_dataset_with_progress, sample_minibasins_with_progress,
+    prepare_dataset_with_progress, sample_minibasins_with_classes,
 };
 use clap::{Args as ClapArgs, Subcommand};
 use std::path::PathBuf;
@@ -141,6 +141,9 @@ struct SampleArgs {
     ltnd: PathBuf,
     #[arg(long)]
     hru: PathBuf,
+    /// Ordered TOML mapping from raster codes to model classes.
+    #[arg(long)]
+    classes: Option<PathBuf>,
     #[arg(long)]
     output_dir: PathBuf,
     #[arg(long, default_value_t = 4)]
@@ -399,7 +402,7 @@ pub fn run(args: Args) -> anyhow::Result<()> {
             .chain(super::sampling::NODATA_NAMES.map(|n| format!("nodata_{n}.csv")))
             .collect();
             args.overwrite = replacement(&args.output_dir, &names, args.overwrite)?;
-            let report = sample_minibasins_with_progress(
+            let report = sample_minibasins_with_classes(
                 &SamplingSpec {
                     overwrite: args.overwrite,
                     io_slots: args.io_slots,
@@ -415,6 +418,7 @@ pub fn run(args: Args) -> anyhow::Result<()> {
                     workers: args.workers,
                     memory_limit_mb: args.memory_limit_mb,
                 },
+                args.classes.as_deref(),
                 &progress,
             )?;
             display.finish_progress();

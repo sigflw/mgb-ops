@@ -11,7 +11,9 @@ use crate::spatial::{
     vector::OGRFieldType,
 };
 use anyhow::{Context, Result, bail, ensure};
+use mgb_domain::ClassMap;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, VecDeque},
     fs::{self, File},
@@ -115,6 +117,15 @@ pub fn sample_minibasins_with_progress(
     spec: &SamplingSpec,
     progress: super::execution::ProgressCallback<'_>,
 ) -> Result<SamplingReport> {
+    sample_minibasins_with_classes(spec, None, progress)
+}
+
+/// Map valid categorical cells before aggregation. With no map, retain the original numeric schema.
+pub fn sample_minibasins_with_classes(
+    spec: &SamplingSpec,
+    classes: Option<&Path>,
+    progress: super::execution::ProgressCallback<'_>,
+) -> Result<SamplingReport> {
     let mut reporter = super::execution::Reporter::new(progress);
     let io_slots = super::execution::IoSlots::new(spec.io_slots)?;
 
@@ -148,12 +159,17 @@ pub fn sample_minibasins_with_progress(
     spec.output_dir = std::path::absolute(&spec.output_dir)?;
     let mut inputs: Vec<_> = spec.rasters().into_iter().map(Path::to_owned).collect();
     inputs.extend([spec.mini_catchments.clone(), spec.mini_segments.clone()]);
+    let class_path = classes
+        .map(fs::canonicalize)
+        .transpose()
+        .context("Cannot resolve class mapping")?;
+    inputs.extend(class_path.iter().cloned());
     let _output = super::execution::OutputDirectory::new(&spec.output_dir)?;
     spec.output_dir = fs::canonicalize(&spec.output_dir)?;
     check_collisions(&spec.output_dir, spec.overwrite)?;
     let input_refs: Vec<_> = inputs.iter().map(PathBuf::as_path).collect();
     super::execution::protect_inputs(&spec.output_dir, &sampling_names(), &input_refs)?;
-    let manifest_inputs = super::execution::manifest_files(&[
+    let mut manifest_inputs = super::execution::manifest_files(&[
         ("mini_catchments", &spec.mini_catchments),
         ("mini_segments", &spec.mini_segments),
         ("dem", &spec.dem),
@@ -163,6 +179,16 @@ pub fn sample_minibasins_with_progress(
         ("ltnd", &spec.ltnd),
         ("hru", &spec.hru),
     ])?;
+    let mapping = if let Some(path) = class_path {
+        let text =
+            fs::read_to_string(&path).with_context(|| format!("Reading {}", path.display()))?;
+        let mapping: ClassMap =
+            toml::from_str(&text).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        manifest_inputs["classes"] = serde_json::json!({"path":path,"sha256":format!("{:x}",Sha256::digest(text.as_bytes()))});
+        Some(mapping)
+    } else {
+        None
+    };
     let staging = tempfile::tempdir_in(&spec.output_dir)?;
     let cache_bytes = (budget / 8).clamp(CACHE_BYTES, 8 * 1024 * MIB);
     let _cache = CacheBudget::with_limit(cache_bytes)?;
@@ -197,6 +223,9 @@ pub fn sample_minibasins_with_progress(
     };
     reporter.enter("processing", "Sampling mini basins");
     let mut output = SampleOutput::new(staging.path())?;
+    if let Some(mapping) = &mapping {
+        output.classes[..mapping.classes().len()].fill(true);
+    }
     let workers_used = sample_minis_bounded(
         &grid,
         &minis,
@@ -205,7 +234,7 @@ pub fn sample_minibasins_with_progress(
         workers,
         &reporter,
         &mut output,
-        |mini, areas| sample_mini(mini, &rasters, areas),
+        |mini, areas| sample_mini(mini, &rasters, areas, mapping.as_ref()),
     )?;
     reporter.enter("finalizing", "Writing samples and diagnostics");
     let (mut files, failure) = output.finish(staging.path(), minis.len())?;
@@ -247,24 +276,28 @@ pub fn sample_minibasins_with_progress(
         .into_iter()
         .filter(|name| name != "manifest-sample-minis.json" && !files.contains(name))
         .collect();
+    let mut parameters = super::execution::manifest_parameters(
+        &spec,
+        &[
+            "mini_catchments",
+            "mini_segments",
+            "dem",
+            "grid_catchments",
+            "grid_segments",
+            "hand",
+            "ltnd",
+            "hru",
+        ],
+    )?;
+    if let Some(mapping) = mapping {
+        parameters["classes"] = serde_json::to_value(mapping.classes())?;
+    }
     let (manifest, timings) = super::io::vector::finish(
         staging.path(),
         &spec.output_dir,
         super::io::vector::ManifestSpec {
             stage: "sample-minis",
-            parameters: super::execution::manifest_parameters(
-                &spec,
-                &[
-                    "mini_catchments",
-                    "mini_segments",
-                    "dem",
-                    "grid_catchments",
-                    "grid_segments",
-                    "hand",
-                    "ltnd",
-                    "hru",
-                ],
-            )?,
+            parameters,
             inputs: manifest_inputs,
             products: product_files,
             workers_used,
@@ -609,6 +642,7 @@ fn sample_mini(
     mini: &Mini,
     rasters: &SamplingRasters<'_>,
     areas: &io::CellAreas,
+    mapping: Option<&ClassMap>,
 ) -> Result<MiniResult> {
     let mut accumulator = Accumulator::new(mini.owned_cells);
     let mut cached_row_start = usize::MAX;
@@ -628,7 +662,17 @@ fn sample_mini(
             if blocks[1].value(cell) != Some(mini.id() as f64) {
                 continue;
             }
-            let values = [0, 2, 3, 4, 5].map(|i| blocks[i].value(cell));
+            let mut values = [0, 2, 3, 4, 5].map(|i| blocks[i].value(cell));
+            // The prepared categorical band is Int32. Masked cells stay out of the denominator.
+            if let (Some(map), Some(raw)) = (mapping, values[4]) {
+                let class = map.position(raw as i32).with_context(|| {
+                    format!(
+                        "Mini {} contains unmapped HRU raster value {raw}",
+                        mini.id()
+                    )
+                })?;
+                values[4] = Some(class as f64);
+            }
             let row = window.y + cell / window.width;
             let area = if values[2].is_some() {
                 if areas.is_geographic() {
@@ -868,6 +912,17 @@ fn write_sampled(directory: &Path, classes: &[bool; 100]) -> Result<()> {
     writer.write_record(keep.iter().map(|&i| &headers[i]))?;
     for row in reader.records() {
         let row = row?;
+        let sum = keep
+            .iter()
+            .filter(|&&i| headers[i].starts_with("hru_"))
+            .try_fold(0.0, |sum, &i| {
+                row[i].parse::<f64>().map(|value| sum + value)
+            })?;
+        ensure!(
+            (sum - 100.).abs() < 1e-9,
+            "Serialized HRU percentages for mini {} sum to {sum}",
+            &row[0]
+        );
         writer.write_record(keep.iter().map(|&i| &row[i]))?;
     }
     writer.flush()?;

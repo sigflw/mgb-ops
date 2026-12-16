@@ -168,7 +168,7 @@ pub use self::state::{configure_run, package_hot_start, validate_hot_start};
 mod calibration;
 pub use self::calibration::{
     GeometryFile, SoilFile, baseline_classes, install_calibration, parse_classes,
-    validate_calibration, watershed_count,
+    validate_calibration, validate_class_map, watershed_count,
 };
 
 mod flood_source;

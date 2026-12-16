@@ -46,6 +46,10 @@ Other paths remain available under `mgb`, including `workspace`, `config`,
 `inputs`, `edits`, `references`, `inundation`, `assistant`, run retention and export,
 and `report return-period`. Use `--help` at each level for arguments.
 
+For an existing categorical raster, pass the same [class map](crates/mgb-prepro/docs/stage5_mini_sampling_cli.md#raster-class-map)
+to `mgb prepro sample-minis`, `mgb model soil` and `mgb model validate` with
+`--classes classes.toml`. The desktop soil editor can create and edit the map.
+
 ## Development
 
 Install Rust with rustup; `rust-toolchain.toml` selects Rust 1.99.1 with rustfmt

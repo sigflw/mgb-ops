@@ -726,7 +726,8 @@ fn workspace_dependencies_follow_owner_graph() {
     for package in packages {
         let name = package["name"].as_str().unwrap();
         let allowed: &[&str] = match name {
-            "mgb-domain" | "mgb-prepro" => &[],
+            "mgb-domain" => &[],
+            "mgb-prepro" => &["mgb-domain"],
             "mgb-store" | "mgb-analysis" => &["mgb-domain"],
             "mgb-model" => &["mgb-store"],
             "mgb-ops" => &["mgb-store", "mgb-model", "mgb-analysis"],

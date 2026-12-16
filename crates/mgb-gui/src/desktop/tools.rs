@@ -1,3 +1,4 @@
+mod classes;
 use super::text;
 use eframe::egui::{self, Ui};
 use mgb_ops::app::{
@@ -514,6 +515,7 @@ fn numeric_fields<const N: usize>(ui: &mut Ui, labels: [&str; N], values: &mut [
 pub struct CalibrationTools {
     geometry: Editor<CalibrationGeometry>,
     soil: Editor<SoilCalibration>,
+    class_editor: classes::ClassEditor,
     geometry_fields: GeometryFields,
     soil_fields: SoilFields,
     soil_geometry_path: Option<PathBuf>,
@@ -661,7 +663,21 @@ impl CalibrationTools {
                 ui.label(path.display().to_string());
                 if ui.button(text(pt,"Clear HRC","Remover HRC")).clicked(){ self.hrc_path=None; }
             } else {
-                ui.label(text(pt,"Existing files supply class names. Select HRC to create a file.","Arquivos existentes fornecem os nomes das classes. Selecione HRC para criar um arquivo."));
+                ui.label(text(pt,"Existing files supply class names. Use HRC or the raster class map to create a file.","Arquivos existentes fornecem os nomes das classes. Use HRC ou o mapa de classes para criar um arquivo."));
+            }
+            let map=ui.collapsing(text(pt,"Raster class map","Mapa de classes do raster"),|ui|{
+                self.class_editor.show(ui,pt,self.soil.data.as_ref())
+            }).body_returned.flatten();
+            if let Some(map)=map {
+                let Some(path)=geometry.map(Path::to_owned) else{
+                    self.soil.status=text(pt,"Select geometry first","Selecione a geometria primeiro");
+                    return;
+                };
+                self.soil.start(ui,move|data|{
+                    *data=Some(SoilCalibration::mapped(&CalibrationGeometry::read(&path)?,&map,None)?);
+                    Ok(Effect::Opened(None))
+                });
+                return;
             }
             let mut open = None;
             if let Some(geometry) = geometry {

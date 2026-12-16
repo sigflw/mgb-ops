@@ -1,0 +1,20 @@
+# Codes in the prepared Jacuí five-class raster, in model BLC order.
+[[classes]]
+name = "Forest"
+values = [1]
+
+[[classes]]
+name = "Grassland"
+values = [2]
+
+[[classes]]
+name = "Crops"
+values = [3]
+
+[[classes]]
+name = "Bare"
+values = [4]
+
+[[classes]]
+name = "Water"
+values = [5]
