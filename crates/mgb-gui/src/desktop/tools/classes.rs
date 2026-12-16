@@ -13,6 +13,9 @@ fn parse(rows: &[Row]) -> Result<ClassMap, String> {
         .iter()
         .enumerate()
         .map(|(index, row)| {
+            if row.codes.trim().is_empty() {
+                return Err(format!("BLC {}: enter at least one raster code", index + 1));
+            }
             let values = row
                 .codes
                 .split(',')
@@ -98,39 +101,50 @@ impl ClassEditor {
         }
         let mut swap = None;
         let mut remove = None;
-        egui::ScrollArea::both().max_height(260.).show(ui, |ui| {
-            egui::Grid::new("class-map").striped(true).show(ui, |ui| {
-                ui.label("BLC");
-                ui.label(text(pt, "Soil", "Solo"));
-                ui.label(text(pt, "Vegetation", "Vegetação"));
-                ui.label(text(pt, "Raster codes", "Códigos do raster"));
-                ui.end_row();
+        egui::ScrollArea::vertical()
+            .max_height(300.)
+            .show(ui, |ui| {
                 let len = rows.len();
                 for (i, row) in rows.iter_mut().enumerate() {
-                    ui.label((i + 1).to_string());
-                    ui.add(egui::TextEdit::singleline(&mut row.name).desired_width(95.));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut row.vegetation)
-                            .hint_text(&row.name)
-                            .desired_width(95.),
-                    );
-                    ui.add(egui::TextEdit::singleline(&mut row.codes).desired_width(150.));
-                    if ui.add_enabled(i > 0, egui::Button::new("↑")).clicked() {
-                        swap = Some((i, i - 1));
-                    }
-                    if ui
-                        .add_enabled(i + 1 < len, egui::Button::new("↓"))
-                        .clicked()
-                    {
-                        swap = Some((i, i + 1));
-                    }
-                    if ui.small_button(text(pt, "Remove", "Excluir")).clicked() {
-                        remove = Some(i);
-                    }
-                    ui.end_row();
+                    ui.push_id(i, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.strong(format!("BLC {:02}", i + 1));
+                            if ui.add_enabled(i > 0, egui::Button::new("↑")).clicked() {
+                                swap = Some((i, i - 1));
+                            }
+                            if ui
+                                .add_enabled(i + 1 < len, egui::Button::new("↓"))
+                                .clicked()
+                            {
+                                swap = Some((i, i + 1));
+                            }
+                            if ui.small_button(text(pt, "Remove", "Excluir")).clicked() {
+                                remove = Some(i);
+                            }
+                        });
+                        ui.columns(2, |cols| {
+                            cols[0].label(text(pt, "Soil", "Solo"));
+                            cols[0].add(
+                                egui::TextEdit::singleline(&mut row.name)
+                                    .desired_width(f32::INFINITY),
+                            );
+                            cols[1].label(text(pt, "Vegetation", "Vegetação"));
+                            cols[1].add(
+                                egui::TextEdit::singleline(&mut row.vegetation)
+                                    .hint_text(&row.name)
+                                    .desired_width(f32::INFINITY),
+                            );
+                        });
+                        ui.label(text(pt, "Raster codes", "Códigos do raster"));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut row.codes)
+                                .desired_width(f32::INFINITY)
+                                .hint_text("3, 9"),
+                        );
+                        ui.separator();
+                    });
                 }
             });
-        });
         if let Some((i, j)) = swap {
             rows.swap(i, j);
         }
@@ -144,10 +158,12 @@ impl ClassEditor {
         {
             rows.push(Row::default());
         }
+        let empty = rows.is_empty();
         let map = parse(rows);
         if *rows != before {
             editor.pending = Some(before);
             editor.finish(Ok(Effect::Changed(1)), pt);
+            editor.status.clear();
         }
         if editor.dirty {
             ui.label(text(pt, "Unsaved changes", "Alterações não salvas"));
@@ -157,6 +173,9 @@ impl ClassEditor {
         }
         if !editor.status.is_empty() {
             ui.label(&editor.status);
+        }
+        if empty {
+            return None;
         }
         let map = match map {
             Ok(map) => map,
